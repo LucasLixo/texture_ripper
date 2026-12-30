@@ -603,6 +603,58 @@ assert.notEqual(await view2(), focusedView);
 await page.click('#source-reset');
 await page.screenshot({ path: 'dist/screenshot_tools.png' });
 
+// Eyedropper states: it works with the camera tool on, and an empty spot leaves it.
+await page.keyboard.press('Escape');
+const brushColor = () => page.locator('#paint-color').evaluate((b) => b.style.background);
+const pickWith = async (x, y) => {
+  await page.click('#paint-color');
+  await page.click('#picker .eyedropper');
+  await page.mouse.click(x, y);
+};
+await page.click('#source-reset');
+await page.click('#paint');
+await page.click('#paint-color');
+await page.click('#picker .swatches button >> nth=5');
+await page.keyboard.press('Escape');
+await page.click('#source-pan');
+const sourceArea = await page.locator('#source').boundingBox();
+await pickWith(sourceArea.x + sourceArea.width / 4, sourceArea.y + sourceArea.height / 2);
+assert.equal(await brushColor(), 'rgb(255, 0, 0)');
+await page.click('#source-pan');
+await pickWith(sourceArea.x + 5, sourceArea.y + 5);
+assert.equal(await page.isVisible('#cancel-pick'), false);
+await page.mouse.click(sourceArea.x + sourceArea.width / 4, sourceArea.y + sourceArea.height / 2);
+assert.equal(await page.inputValue('#count'), '1', 'next click selects again');
+await page.click('#paint');
+
+// The same on a phone, across tabs.
+{
+  const small = await browser.newContext({
+    viewport: { width: 360, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'pt-BR',
+  });
+  const tiny = await small.newPage();
+  tiny.on('pageerror', (error) => errors.push(error.message));
+  await tiny.goto(page.url());
+  await tiny.setInputFiles('#files', [await fixture('blue.png')]);
+  await tiny.waitForTimeout(400);
+  await tiny.tap('#tab-atlas');
+  await tiny.tap('#paint');
+  await tiny.tap('#paint-color');
+  await tiny.tap('#picker .eyedropper');
+  assert.equal(await tiny.isVisible('#cancel-pick'), true);
+  await tiny.tap('#tab-source');
+  await tiny.waitForTimeout(200);
+  await tiny.locator('#source').tap();
+  assert.equal(
+    await tiny.locator('#paint-color').evaluate((b) => b.style.background),
+    'rgb(0, 0, 255)',
+  );
+  await small.close();
+}
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

@@ -344,7 +344,7 @@ export function createAtlasView(canvas, app) {
     if (brushing()) {
       hover = world;
       const target = outputAt(world);
-      if (!target) return null;
+      if (!target) return {};
       ui.outputIds = new Set([target.output.id]);
       ui.selectionId = target.selection.id;
       app.refresh();
@@ -382,6 +382,8 @@ export function createAtlasView(canvas, app) {
   const pick = (world) => pixelColor(renderAtlas(store.doc, textures), world.x, world.y);
 
   function menu(world, event) {
+    // A long press while painting or picking is not a request for the menu.
+    if (event.pointerType === 'touch' && (brushing() || ui.picking)) return;
     const hit = outputAt(world);
     if (!hit) return;
     if (!ui.outputIds.has(hit.output.id)) ui.outputIds = new Set([hit.output.id]);
@@ -395,7 +397,12 @@ export function createAtlasView(canvas, app) {
     ]);
   }
 
-  const view = createViewport(canvas, { draw, press, menu, panning: () => ui.pan.atlas });
+  const view = createViewport(canvas, {
+    draw,
+    press,
+    menu,
+    panning: () => ui.pan.atlas && !ui.picking,
+  });
 
   canvas.addEventListener('pointermove', (event) => {
     if (!brushing()) return;

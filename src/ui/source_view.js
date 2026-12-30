@@ -223,7 +223,7 @@ export function createSourceView(canvas, app) {
     return hit ? moveDrag(hit, world) : null;
   }
 
-  const view = createViewport(canvas, { draw, press, panning: () => ui.pan.source });
+  const view = createViewport(canvas, { draw, press, panning: () => ui.pan.source && !ui.picking });
 
   canvas.addEventListener('dblclick', (event) => {
     const selection = find(ui.selectionId);

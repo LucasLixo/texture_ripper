@@ -127,8 +127,8 @@ export function createViewport(canvas, { draw, press, menu, panning }) {
       const pan = event.button === 1 || spaceDown || finger || panning?.();
       if (event.button === 2) {
         const world = viewport.toWorld(screen);
-        const { clientX, clientY } = event;
-        drag = panDrag(screen, () => menu?.(world, { clientX, clientY }));
+        const { clientX, clientY, pointerType } = event;
+        drag = panDrag(screen, () => menu?.(world, { clientX, clientY, pointerType }));
       } else {
         drag = (!pan && press(viewport.toWorld(screen), screen, event)) || panDrag(screen);
       }

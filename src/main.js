@@ -164,6 +164,7 @@ app.refresh = () => {
   $('source-pan').classList.toggle('active', ui.pan.source);
   $('atlas-pan').classList.toggle('active', ui.pan.atlas);
   document.body.classList.toggle('picking', Boolean(ui.picking));
+  $('cancel-pick').hidden = !ui.picking;
   show('brush', ui.brush);
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
@@ -179,11 +180,18 @@ app.showZoom = (panel, scale) => {
 };
 
 app.pickColor = (hex) => {
-  if (!hex) return app.notify(t('pickHint'));
   const use = ui.picking;
   ui.picking = null;
-  $('toast').hidden = true;
-  use(hex);
+  // Tapping where there is no color leaves the eyedropper, so it never traps the user.
+  if (hex) {
+    $('toast').hidden = true;
+    use(hex);
+  } else app.notify(t('pickCancelled'));
+  app.refresh();
+};
+
+const stopPicking = () => {
+  ui.picking = null;
   app.refresh();
 };
 
@@ -255,6 +263,7 @@ const paintEdit = () => ({
   end: () => prefs.set('color', ui.color),
 });
 const openPicker = (button, color, edit) => {
+  stopPicking();
   const box = $(button).getBoundingClientRect();
   colorPicker.open(color, box.left, box.bottom + 4, edit);
 };
@@ -361,6 +370,8 @@ function showTab(name) {
 const TOOLS = ['distort', 'erase', 'paint'];
 const toggle = (key) => () => {
   ui[key] = !ui[key];
+  ui.picking = null;
+  if (key === 'drawing') ui.pan.source = false;
   if (ui[key] && TOOLS.includes(key)) {
     for (const other of TOOLS) ui[other] = other === key;
     ui.pan.atlas = false;
@@ -371,7 +382,10 @@ const toggle = (key) => () => {
 
 const actions = {
   open: () => $('files').click(),
-  rectangle: () => sourceView.addRectangle(),
+  rectangle: () => {
+    ui.picking = null;
+    sourceView.addRectangle();
+  },
   draw: toggle('drawing'),
   delete: removeSelected,
   undo: () => store.undo(),
@@ -429,17 +443,24 @@ const actions = {
   paint: toggle('paint'),
   'source-pan': () => {
     ui.pan.source = !ui.pan.source;
+    ui.drawing = false;
+    ui.draft = null;
+    ui.picking = null;
     app.refresh();
   },
   'atlas-pan': () => {
     ui.pan.atlas = !ui.pan.atlas;
+    ui.picking = null;
     app.refresh();
   },
+  'cancel-pick': stopPicking,
   'source-reset': () => sourceView.fit(),
   focus: () => {
     const { images } = store.doc;
     if (!images.length) return app.notify(t('addFirst'));
-    const names = Object.fromEntries(images.map((image) => [image.id, image.name]));
+    const names = Object.fromEntries(
+      images.map((image, index) => [image.id, `${index + 1}. ${image.name}`]),
+    );
     showChoices('focus', names, String(ui.imageId), (id) => {
       ui.imageId = Number(id);
       ui.selectionId = null;
