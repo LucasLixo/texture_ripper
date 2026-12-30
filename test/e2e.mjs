@@ -711,6 +711,40 @@ await page.click('#draw');
 await page.click('#rectangle');
 assert.equal(await active('#draw'), false);
 
+// Color codes: every format can be shown, typed and copied; the picker stays on screen.
+await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+await page.keyboard.press('Escape');
+await page.click('#background');
+const code = () => page.inputValue('#picker .code input');
+await page.fill('#picker .code input', 'rgb(0, 0, 255)');
+await page.press('#picker .code input', 'Enter');
+for (const [name, expected] of [
+  ['HEX', '#0000ff'],
+  ['HEX8', '#0000ffff'],
+  ['RGB', 'rgb(0, 0, 255)'],
+  ['RGBA', 'rgba(0, 0, 255, 1)'],
+  ['HSL', 'hsl(240, 100%, 50%)'],
+  ['HSLA', 'hsla(240, 100%, 50%, 1)'],
+]) {
+  await page.click(`#picker .formats button >> text="${name}"`);
+  assert.equal(await code(), expected);
+  await page.click('#picker .copy');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
+}
+for (const size of [
+  { width: 360, height: 640 },
+  { width: 800, height: 360 },
+]) {
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(size);
+  if (await page.isVisible('#tab-atlas')) await page.click('#tab-atlas');
+  await page.click('#background');
+  await inside('#picker');
+  await page.screenshot({ path: `dist/screenshot_color_${size.width}.png` });
+}
+await page.keyboard.press('Escape');
+await page.setViewportSize({ width: 1400, height: 800 });
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hexToHsv, hsvToHex } from '../src/core/color.js';
+import { COLOR_FORMATS, formatColor, hexToHsv, hsvToHex, parseColor } from '../src/core/color.js';
 import { createStroke } from '../src/core/eraser.js';
 import { evaluate } from '../src/core/expression.js';
 import { encodeBmp } from '../src/io/bmp.js';
@@ -211,4 +211,20 @@ test('quick steps of one field are a single undo step', () => {
 test('a straight rectangle is built from any two opposite points', () => {
   assert.deepEqual(rectFrom({ x: 10, y: 8 }, { x: 2, y: 4 }), rectQuad(2, 4, 8, 4));
   assert.equal(rectFrom({ x: 1, y: 1 }, { x: 1, y: 9 }), null);
+});
+
+test('color codes are written and read back in every format', () => {
+  assert.equal(formatColor('#ff8800', 'RGB'), 'rgb(255, 136, 0)');
+  assert.equal(formatColor('#ff8800', 'RGBA'), 'rgba(255, 136, 0, 1)');
+  assert.equal(formatColor('#ff8800', 'HSL'), 'hsl(32, 100%, 50%)');
+  assert.equal(formatColor('#ff8800', 'HEX8'), '#ff8800ff');
+  for (const hex of ['#000000', '#ffffff', '#ff0000', '#0000ff', '#808080']) {
+    for (const format of COLOR_FORMATS) {
+      assert.equal(parseColor(formatColor(hex, format)), hex, `${hex} ${format}`);
+    }
+  }
+  assert.equal(parseColor('#f80'), '#ff8800');
+  for (const bad of ['red', 'rgb(1, 2)', 'rgb(300, 0, 0)', '#12345']) {
+    assert.equal(parseColor(bad), null, bad);
+  }
 });

@@ -1,21 +1,33 @@
 // A small color picker drawn inside the page, instead of the native popup.
-import { hexToHsv, hsvToHex } from '../core/color.js';
+import { COLOR_FORMATS, formatColor, hexToHsv, hsvToHex, parseColor } from '../core/color.js';
 import { capture } from './viewport.js';
 import { hidePopups, showPopup } from './popup.js';
 
 const SWATCHES = ['#000000', '#ffffff', '#808080', '#e0e0e0', '#ff0000', '#00ff00', '#0000ff'];
 
 // open() takes `start`, which returns an edit session: { preview(hex), end() }.
-export function createColorPicker(root, { eyedropper }) {
+export function createColorPicker(root, { eyedropper, copy }) {
   let start = null;
   const area = root.querySelector('.sv');
   const strip = root.querySelector('.hue');
   const field = root.querySelector('input');
   let color = { h: 0, s: 0, v: 1 };
+  let format = COLOR_FORMATS[0];
+  const formats = COLOR_FORMATS.map((name) => {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.addEventListener('click', () => {
+      format = name;
+      paint();
+    });
+    return button;
+  });
+  root.querySelector('.formats').append(...formats);
 
   function paint() {
     const hex = hsvToHex(color);
-    if (document.activeElement !== field) field.value = hex;
+    if (document.activeElement !== field) field.value = formatColor(hex, format);
+    formats.forEach((b) => b.classList.toggle('active', b.textContent === format));
     const sv = area.getContext('2d');
     const { width, height } = area;
     sv.fillStyle = hsvToHex({ h: color.h, s: 1, v: 1 });
@@ -82,11 +94,12 @@ export function createColorPicker(root, { eyedropper }) {
   draggable(area, (x, y) => (color = { h: color.h, s: x, v: 1 - y }));
   draggable(strip, (x) => (color = { ...color, h: Math.min(359.9, x * 360) }));
   field.addEventListener('change', () => {
-    const hsv = hexToHsv(field.value);
+    const hex = parseColor(field.value);
     field.blur();
-    if (hsv) choose(hsvToHex(hsv));
+    if (hex) choose(hex);
     else paint();
   });
+  root.querySelector('.copy').addEventListener('click', () => copy(field));
   root.querySelector('.swatches').append(
     ...SWATCHES.map((hex) => {
       const button = document.createElement('button');

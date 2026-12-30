@@ -240,6 +240,18 @@ const chooseLanguage = (choice) => {
 };
 
 const colorPicker = createColorPicker($('picker'), {
+  // Some browsers refuse the clipboard API for local files: copy the selected text instead.
+  async copy(field) {
+    try {
+      await navigator.clipboard.writeText(field.value);
+    } catch {
+      field.select();
+      const copied = document.execCommand('copy');
+      field.blur();
+      if (!copied) return app.notify(t('copyFailed'));
+    }
+    app.notify(t('copiedText', { value: field.value }));
+  },
   eyedropper(use) {
     ui.picking = use;
     app.notify(t('pickHint'));

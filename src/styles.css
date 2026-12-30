@@ -212,8 +212,22 @@ svg {
 #picker .eyedropper {
   justify-content: center;
 }
+.code {
+  display: flex;
+  gap: 6px;
+}
 #picker input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+.formats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.formats button {
+  justify-content: center;
+  padding-inline: 2px;
 }
 .swatches {
   display: flex;

@@ -165,7 +165,11 @@
     <div id="picker" class="popup" hidden>
       <canvas class="sv" width="220" height="140"></canvas>
       <canvas class="hue" width="220" height="18"></canvas>
-      <input type="text" maxlength="7" autocomplete="off" />
+      <div class="code">
+        <input type="text" autocomplete="off" spellcheck="false" />
+        <button class="copy" data-icon="content_copy" data-i18n-title="copyColor"></button>
+      </div>
+      <div class="formats"></div>
       <div class="swatches"></div>
       <button class="eyedropper" data-icon="colorize" data-i18n-title="eyedropper"></button>
     </div>

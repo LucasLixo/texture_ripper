@@ -15,7 +15,8 @@ Build it (below) and open `dist/texture_ripper.html` in a browser.
 4. In the atlas, move, resize, rotate, flip or distort each output. Corners resize (hold
    Shift for free resize); the Distort button or Ctrl+drag moves a single corner.
 5. Paint colors on an output with the brush, or erase parts of it. The color picker has an
-   eyedropper that samples the images or the atlas. "Clear painting and erasing" undoes both.
+   eyedropper that samples the images or the atlas, and shows the color as HEX, HEX8, RGB, RGBA,
+   HSL or HSLA with a copy button. "Clear painting and erasing" undoes both.
 6. Pick the image format (PNG, JPEG, WebP, TIFF or BMP) and save the atlas, or every output
    as a ZIP. JPEG and BMP have no transparency and use the background color instead.
 
