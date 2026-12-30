@@ -1,4 +1,20 @@
+# Reference copy of the old project: never committed
+temp/
+
+# Dependencies and build output
 node_modules/
 dist/
+
+# Tool caches and local data
 graphify-out/
-temp/
+.eslintcache
+*.log
+npm-debug.log*
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
