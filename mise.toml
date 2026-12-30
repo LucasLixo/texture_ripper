@@ -39,6 +39,10 @@ description = "Drive the built file in a headless browser, offline"
 depends = ["build"]
 run = "node test/e2e.mjs"
 
+[tasks.banner]
+description = "Render the repository banner (docs/banner.png, 1280x640)"
+run = "node scripts/banner.mjs"
+
 [tasks.check]
 description = "Lint, unit tests, build and ASCII check"
 depends = ["lint", "test", "ascii"]

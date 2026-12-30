@@ -67,7 +67,7 @@ fieldset:disabled {
   flex: 1;
   min-height: 0;
 }
-.stage canvas {
+.stage > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
