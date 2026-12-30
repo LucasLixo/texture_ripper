@@ -1,5 +1,6 @@
 // Right panel: the atlas, where outputs are moved, resized, rotated and distorted.
 import { createStroke, toTexture } from '../core/eraser.js';
+import { isPlain, layers, visibleLayers } from '../core/layers.js';
 import {
   applyMatrix,
   bounds,
@@ -10,7 +11,7 @@ import {
   pointInPolygon,
   sub,
 } from '../core/geometry.js';
-import { allOutputs, findOutput } from '../core/model.js';
+import { findOutput } from '../core/model.js';
 import {
   angleOf,
   center,
@@ -24,9 +25,9 @@ import {
   translate,
 } from '../core/quad.js';
 import { snapBox } from '../core/snap.js';
-import { pixelColor } from '../io/decode.js';
+import { createCanvas, pixelColor } from '../io/decode.js';
 import { paintedTexture } from '../io/paint.js';
-import { drawOutput, renderAtlas } from '../io/render.js';
+import { drawLayer, renderAtlas } from '../io/render.js';
 import { t } from './i18n.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
@@ -96,11 +97,13 @@ export function createAtlasView(canvas, app) {
   // True while outputs are being edited: the cheap preview is used then.
   let live = false;
   let marquee = null;
+  // Offscreen atlas, only needed while a layer has a blend mode.
+  let composed = null;
   // Pointer position, to outline the eraser brush.
   let hover = null;
 
   const brushing = () => ui.erase || ui.paint;
-  const selected = () => allOutputs(store.doc).filter((item) => ui.outputIds.has(item.output.id));
+  const selected = () => layers(store.doc).filter((item) => ui.outputIds.has(item.output.id));
 
   // Handle positions: the quad itself for one output, the bounding box for several.
   const frameOf = (items) => {
@@ -130,10 +133,21 @@ export function createAtlasView(canvas, app) {
       context.fillStyle = atlas.background;
     }
     context.fillRect(0, 0, atlas.width, atlas.height);
-    for (const { selection, output } of allOutputs(store.doc)) {
-      const texture = paintedTexture(textures.get(selection, { stale: app.dragging }), output);
-      if (live && !isParallelogram(output.quad)) drawMesh(context, texture, output.quad);
-      else drawOutput(context, texture, output.quad);
+    const stale = { stale: app.dragging };
+    const visible = visibleLayers(store.doc);
+    if (visible.some(({ output }) => output.blend !== 'source-over')) {
+      // Blend modes must not see the checkerboard: compose the atlas apart, as exported.
+      composed ??= createCanvas(1, 1);
+      context.drawImage(renderAtlas(store.doc, textures, composed, stale), 0, 0);
+    } else {
+      for (const item of visible) {
+        const { output } = item;
+        const texture = paintedTexture(textures.of(item, stale), item.output);
+        // The mesh preview has overlapping triangles, so it is only used for opaque layers.
+        if (live && isPlain(output) && !isParallelogram(output.quad)) {
+          drawMesh(context, texture, output.quad);
+        } else drawLayer(context, texture, output);
+      }
     }
     viewport.useScreen();
     if (brushing() && hover) {
@@ -221,7 +235,7 @@ export function createAtlasView(canvas, app) {
     const { atlas } = store.doc;
     const others = [
       { x: 0, y: 0, w: atlas.width, h: atlas.height },
-      ...allOutputs(store.doc)
+      ...visibleLayers(store.doc)
         .filter((item) => !ui.outputIds.has(item.output.id))
         .map((item) => bounds(item.output.quad)),
     ];
@@ -281,8 +295,9 @@ export function createAtlasView(canvas, app) {
       move(world) {
         marquee = bounds([start, world]);
         ui.outputIds = new Set(
-          allOutputs(store.doc)
-            .filter(({ output }) => {
+          visibleLayers(store.doc)
+            .filter(({ selection, output }) => {
+              if (!selection) return false;
               const box = bounds(output.quad);
               return (
                 box.x < marquee.x + marquee.w &&
@@ -333,20 +348,42 @@ export function createAtlasView(canvas, app) {
     };
   }
 
-  const outputAt = (world) =>
-    allOutputs(store.doc)
+  // An empty layer only catches the pointer where something was painted on it, so that it
+  // does not hide the images below.
+  function paintedAt({ output }, world) {
+    const { u, v } = toTexture(output.quad, world);
+    const { canvas } = paintedTexture(textures.of({ selection: null, output }), output);
+    return pixelColor(canvas, u * canvas.width, v * canvas.height) !== null;
+  }
+
+  const under = (world) =>
+    visibleLayers(store.doc)
       .reverse()
-      .find((item) => pointInPolygon(world, item.output.quad));
+      .filter((item) => pointInPolygon(world, item.output.quad));
+
+  const outputAt = (world) => {
+    const found = under(world);
+    return (
+      found.find((item) => item.selection || paintedAt(item, world)) ??
+      found.find((item) => ui.outputIds.has(item.output.id))
+    );
+  };
+
+  // Painting goes to the selected layer when the stroke starts on it, else to the top one.
+  const paintTarget = (world) => {
+    const found = under(world);
+    return found.find((item) => ui.outputIds.has(item.output.id)) ?? found[0];
+  };
 
   function press(world, screen, event) {
     app.pane = 'atlas';
     if (ui.picking) return { up: () => app.pickColor(pick(world)) };
     if (brushing()) {
       hover = world;
-      const target = outputAt(world);
+      const target = paintTarget(world);
       if (!target) return {};
       ui.outputIds = new Set([target.output.id]);
-      ui.selectionId = target.selection.id;
+      ui.selectionId = target.selection?.id ?? null;
       app.refresh();
       return strokeDrag(target.output.id, world);
     }
@@ -373,7 +410,7 @@ export function createAtlasView(canvas, app) {
     } else if (!ui.outputIds.has(id)) {
       ui.outputIds = new Set([id]);
     }
-    ui.selectionId = hit.selection.id;
+    ui.selectionId = hit.selection?.id ?? null;
     app.refresh();
     return ui.outputIds.has(id) ? moveDrag(world) : {};
   }
@@ -394,6 +431,8 @@ export function createAtlasView(canvas, app) {
       ['flip', t('flipX'), () => api.apply(flipX)],
       ['flip', t('flipY'), () => api.apply(flipY)],
       ['crop_free', t('rectify'), () => api.apply(rectify)],
+      ['flip_to_front', t('forward'), () => app.reorder('forward')],
+      ['flip_to_back', t('backward'), () => app.reorder('backward')],
     ]);
   }
 

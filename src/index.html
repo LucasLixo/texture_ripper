@@ -109,6 +109,47 @@
         </header>
         <div class="stage">
           <canvas id="atlas"></canvas>
+          <aside id="layers-panel" hidden>
+            <div class="layer-actions">
+              <button id="layer-new" data-icon="add" data-i18n-title="newLayer"></button>
+              <button
+                id="layer-duplicate"
+                data-icon="library_add"
+                data-i18n-title="duplicate"
+              ></button>
+            </div>
+            <fieldset id="layer-settings" disabled>
+              <button id="blend" data-i18n-title="blend"></button>
+              <label>
+                <span data-i18n="opacity"></span>
+                <input id="opacity" type="text" autocomplete="off" />
+              </label>
+              <input id="opacity-range" type="range" min="0" max="100" data-i18n-title="opacity" />
+              <div class="order">
+                <button
+                  id="to-front"
+                  data-icon="vertical_align_top"
+                  data-i18n-title="toFront"
+                ></button>
+                <button
+                  id="forward"
+                  data-icon="keyboard_arrow_up"
+                  data-i18n-title="forward"
+                ></button>
+                <button
+                  id="backward"
+                  data-icon="keyboard_arrow_down"
+                  data-i18n-title="backward"
+                ></button>
+                <button
+                  id="to-back"
+                  data-icon="vertical_align_bottom"
+                  data-i18n-title="toBack"
+                ></button>
+              </div>
+            </fieldset>
+            <ol></ol>
+          </aside>
           <div class="zoom">
             <span data-icon="zoom_in"></span>
             <output id="atlas-zoom"></output>
@@ -118,6 +159,7 @@
               data-icon="center_focus_strong"
               data-i18n-title="resetView"
             ></button>
+            <button id="layers" data-icon="layers" data-i18n-title="layers"></button>
           </div>
         </div>
         <footer>

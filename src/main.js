@@ -3,14 +3,18 @@ import { evaluate } from './core/expression.js';
 import { bounds, clamp } from './core/geometry.js';
 import {
   MAX_TEXTURE,
+  addBlankLayer,
   addImage,
   allOutputs,
   createDocument,
+  duplicateLayers,
   findOutput,
   removeImage,
+  removeLayers,
   setOutputCount,
   textureSize,
 } from './core/model.js';
+import { reorder } from './core/layers.js';
 import { pack } from './core/pack.js';
 import { angleOf, center, flipX, flipY, rectify, rotate, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
@@ -20,6 +24,7 @@ import { download, downloadOutputs, renderAtlas, renderOutput } from './io/rende
 import { createTextures } from './io/textures.js';
 import { createAtlasView } from './ui/atlas_view.js';
 import { createColorPicker } from './ui/color_picker.js';
+import { blendName, createLayersPanel } from './ui/layers_panel.js';
 import { LANGUAGES, setLanguage, t } from './ui/i18n.js';
 import { hidePopups, showPopup } from './ui/popup.js';
 import { createVirtualMouse } from './ui/virtual_mouse.js';
@@ -74,6 +79,7 @@ const ui = {
   // Camera tool of each panel: dragging moves the view.
   pan: { source: false, atlas: false },
   brush: 32,
+  layers: false,
   format: 'png',
   quality: 92,
   language: prefs.get('language', 'auto'),
@@ -113,6 +119,14 @@ const guard =
 
 const sourceView = createSourceView($('source'), app);
 const atlasView = createAtlasView($('atlas'), app);
+const layersPanel = createLayersPanel($('layers-panel'), app);
+
+// Applies `change` to every selected output.
+const eachOutput = (change, key) =>
+  store.change((doc) => {
+    for (const id of ui.outputIds) change(findOutput(doc, id).output);
+  }, key);
+app.reorder = (action) => store.change((doc) => reorder(doc, ui.outputIds, action));
 
 // Writes a value into an input, unless the user is typing in it. While a field is being
 // stepped it is written anyway, so that it shows the value after limits are applied.
@@ -171,6 +185,15 @@ app.refresh = () => {
   $('draw').classList.toggle('active', ui.drawing);
   $('straight').classList.toggle('active', ui.boxing);
   $('distort').classList.toggle('active', ui.distort);
+  const selected = [...ui.outputIds].map((id) => findOutput(doc, id).output);
+  $('layers').classList.toggle('active', ui.layers);
+  $('layer-settings').disabled = !selected.length;
+  $('layer-duplicate').disabled = !selected.length;
+  $('blend').textContent = blendName(selected[0]?.blend ?? 'source-over');
+  const opacity = selected.length ? Math.round(selected[0].opacity * 100) : '';
+  show('opacity', opacity);
+  $('opacity-range').value = opacity === '' ? 100 : opacity;
+  layersPanel.refresh();
   sourceView.invalidate();
   atlasView.invalidate();
 };
@@ -300,14 +323,15 @@ const exportOptions = () => ({
 });
 
 // The clipboard only takes PNG, whatever the chosen file format is.
-app.copyOutput = async ({ selection, output }) => {
-  const canvas = renderOutput(selection, output, app.textures);
+app.copyOutput = async (item) => {
+  const canvas = renderOutput(item, app.textures);
   const blob = await encode(canvas, 'png', exportOptions());
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
   app.notify(t('copied'));
 };
-app.saveOutput = async ({ selection, output }) => {
-  const canvas = renderOutput(selection, output, app.textures);
+app.saveOutput = async (item) => {
+  const { output } = item;
+  const canvas = renderOutput(item, app.textures);
   const blob = await encode(canvas, ui.format, exportOptions());
   download(blob, `texture-${output.id}.${FORMATS[ui.format].extension}`);
 };
@@ -335,11 +359,7 @@ async function loadFiles(files) {
 function removeSelected() {
   if (app.pane === 'atlas') {
     if (!ui.outputIds.size) return;
-    store.change((doc) => {
-      for (const selection of doc.selections) {
-        selection.outputs = selection.outputs.filter((o) => !ui.outputIds.has(o.id));
-      }
-    });
+    store.change((doc) => removeLayers(doc, ui.outputIds));
     ui.outputIds = new Set();
   } else if (ui.selectionId) {
     store.change((doc) => {
@@ -356,7 +376,7 @@ function removeSelected() {
 
 function autoPack() {
   store.change((doc) => {
-    const items = allOutputs(doc);
+    const items = allOutputs(doc).filter((item) => item.selection);
     const boxes = items.map((item) => bounds(item.output.quad));
     const spots = pack(boxes, doc.atlas, doc.atlas.padding);
     if (!spots) return app.notify(t('noFit'));
@@ -442,7 +462,7 @@ const actions = {
     download(blob, `atlas.${FORMATS[ui.format].extension}`);
   },
   'export-textures': async () => {
-    if (!allOutputs(store.doc).length) return app.notify(t('noOutputs'));
+    if (!allOutputs(store.doc).some((item) => item.selection)) return app.notify(t('noOutputs'));
     await downloadOutputs(store.doc, app.textures, exportOptions());
   },
   'atlas-reset': () => atlasView.fit(),
@@ -479,6 +499,35 @@ const actions = {
     app.refresh();
   },
   'cancel-pick': stopPicking,
+  layers: () => {
+    ui.layers = !ui.layers;
+    app.refresh();
+  },
+  blend: () =>
+    showChoices(
+      'blend',
+      layersPanel.modes(),
+      findOutput(store.doc, [...ui.outputIds][0])?.output.blend,
+      (mode) => eachOutput((output) => (output.blend = mode)),
+    ),
+  'layer-new': () => {
+    store.change((doc) => {
+      ui.outputIds = new Set([addBlankLayer(doc).id]);
+    });
+    ui.selectionId = null;
+    app.pane = 'atlas';
+    app.refresh();
+  },
+  'layer-duplicate': () => {
+    store.change((doc) => {
+      ui.outputIds = new Set(duplicateLayers(doc, ui.outputIds));
+    });
+    app.pane = 'atlas';
+  },
+  'to-front': () => app.reorder('front'),
+  forward: () => app.reorder('forward'),
+  backward: () => app.reorder('backward'),
+  'to-back': () => app.reorder('back'),
   'source-reset': () => sourceView.fit(),
   focus: () => {
     const { images } = store.doc;
@@ -551,6 +600,10 @@ const onNumber = (id, apply) => {
 
 onNumber('quality', (_, value) => (ui.quality = clamp(Math.round(value), 1, 100)));
 onNumber('brush', (_, value) => (ui.brush = clamp(Math.round(value), 1, 1024)));
+const setOpacity = (value) =>
+  eachOutput((output) => (output.opacity = clamp(Math.round(value), 0, 100) / 100), 'opacity');
+onNumber('opacity', (_, value) => setOpacity(value));
+$('opacity-range').addEventListener('input', (event) => setOpacity(Number(event.target.value)));
 onNumber('count', (doc, value) => setOutputCount(doc, currentSelection(), value));
 for (const [id, key] of [
   ['texture-width', 'w'],
@@ -615,13 +668,16 @@ const shortcuts = {
   KeyT: 'distort',
   KeyE: 'erase',
   KeyB: 'paint',
+  KeyL: 'layers',
+  BracketRight: 'forward',
+  BracketLeft: 'backward',
   KeyM: 'mouse',
   KeyD: 'export-textures',
   KeyF: 'export-atlas',
   Digit0: 'fit',
 };
 window.addEventListener('keydown', (event) => {
-  if (event.target.matches('input:not([type=checkbox])')) return;
+  if (event.target.matches('input:not([type=checkbox]):not([type=range])')) return;
   if (event.ctrlKey || event.metaKey) {
     if (event.code !== 'KeyZ' && event.code !== 'KeyY') return;
     event.preventDefault();

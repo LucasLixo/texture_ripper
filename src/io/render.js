@@ -1,6 +1,7 @@
 // Draws outputs at full quality and saves the results.
+import { CUSTOM_MODES, blendPixels } from '../core/blend.js';
 import { bounds } from '../core/geometry.js';
-import { allOutputs } from '../core/model.js';
+import { visibleLayers } from '../core/layers.js';
 import { isParallelogram, translate } from '../core/quad.js';
 import { warpToQuad } from '../core/warp.js';
 import { canvasFromPixels, createCanvas } from './decode.js';
@@ -42,26 +43,58 @@ export function drawOutput(context, texture, quad) {
   }
 }
 
-export function renderAtlas(doc, textures) {
+// Draws one layer with its blend mode and opacity.
+export function drawLayer(context, texture, output) {
+  if (output.blend in CUSTOM_MODES) return drawCustomLayer(context, texture, output);
+  context.save();
+  context.globalAlpha = output.opacity;
+  context.globalCompositeOperation = output.blend;
+  drawOutput(context, texture, output.quad);
+  context.restore();
+}
+
+// `canvas` is reused by the on screen preview.
+// Only the area under the layer is read back and mixed. The context must not be transformed.
+function drawCustomLayer(context, texture, output) {
+  const { width, height } = context.canvas;
+  const box = bounds(output.quad);
+  const left = Math.max(0, Math.floor(box.x));
+  const top = Math.max(0, Math.floor(box.y));
+  const w = Math.min(width, Math.ceil(box.x + box.w)) - left;
+  const h = Math.min(height, Math.ceil(box.y + box.h)) - top;
+  if (w <= 0 || h <= 0) return;
+  const apart = createCanvas(w, h).getContext('2d');
+  drawOutput(apart, texture, translate(output.quad, -left, -top));
+  const base = context.getImageData(left, top, w, h);
+  blendPixels(base.data, apart.getImageData(0, 0, w, h).data, output.blend, output.opacity);
+  context.putImageData(base, left, top);
+}
+
+export function renderAtlas(doc, textures, canvas = createCanvas(1, 1), options = {}) {
   const { width, height, transparent, background } = doc.atlas;
-  const canvas = createCanvas(width, height);
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d');
   if (!transparent) {
     context.fillStyle = background;
     context.fillRect(0, 0, width, height);
   }
-  for (const { selection, output } of allOutputs(doc)) {
-    drawOutput(context, paintedTexture(textures.get(selection), output), output.quad);
+  for (const item of visibleLayers(doc)) {
+    const texture = paintedTexture(textures.of(item, options), item.output);
+    drawLayer(context, texture, item.output);
   }
   return canvas;
 }
 
-export function renderOutput(selection, output, textures) {
+export function renderOutput(item, textures) {
+  const { output } = item;
   const box = bounds(output.quad);
   const canvas = createCanvas(Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h)));
+  const context = canvas.getContext('2d');
+  context.globalAlpha = output.opacity;
   drawOutput(
-    canvas.getContext('2d'),
-    paintedTexture(textures.get(selection), output),
+    context,
+    paintedTexture(textures.of(item), output),
     translate(output.quad, -box.x, -box.y),
   );
   return canvas;
@@ -81,7 +114,7 @@ export async function downloadOutputs(doc, textures, options) {
   const files = [];
   for (const [index, selection] of doc.selections.entries()) {
     for (const [copy, output] of selection.outputs.entries()) {
-      const canvas = renderOutput(selection, output, textures);
+      const canvas = renderOutput({ selection, output }, textures);
       const blob = await encode(canvas, options.format, options);
       files.push({
         name: `texture-${index + 1}-${copy + 1}.${extension}`,

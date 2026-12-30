@@ -14,6 +14,8 @@ const newId = () => ++lastId;
 export const createDocument = () => ({
   images: [],
   selections: [],
+  // Empty layers to paint on. They belong to no selection.
+  blank: [],
   atlas: { width: 1024, height: 1024, padding: 0, transparent: true, background: '#e0e0e0' },
 });
 
@@ -31,8 +33,13 @@ export const textureSize = (selection) => {
   };
 };
 
-export const allOutputs = (doc) =>
-  doc.selections.flatMap((selection) => selection.outputs.map((output) => ({ selection, output })));
+// Every layer of the atlas. `selection` is null for empty layers.
+export const allOutputs = (doc) => [
+  ...doc.selections.flatMap((selection) =>
+    selection.outputs.map((output) => ({ selection, output })),
+  ),
+  ...doc.blank.map((output) => ({ selection: null, output })),
+];
 
 export const findOutput = (doc, id) => allOutputs(doc).find((item) => item.output.id === id);
 
@@ -42,7 +49,10 @@ export function setOutputCount(doc, selection, count) {
   selection.outputs.length = Math.min(selection.outputs.length, wanted);
   const { atlas } = doc;
   while (selection.outputs.length < wanted) {
-    const boxes = allOutputs(doc).map((item) => bounds(item.output.quad));
+    // Empty layers are canvases, not items that take up room.
+    const boxes = allOutputs(doc)
+      .filter((item) => item.selection)
+      .map((item) => bounds(item.output.quad));
     const model = selection.outputs[0]?.quad;
     let quad;
     if (model) {
@@ -56,11 +66,57 @@ export function setOutputCount(doc, selection, count) {
       const spot = findSpot(size, boxes, atlas, atlas.padding);
       quad = rectQuad(spot.x, spot.y, size.w, size.h);
     }
-    selection.outputs.push({ id: newId(), quad });
+    // New outputs go on top and look like the first one of the selection.
+    const { blend = 'source-over', opacity = 1 } = selection.outputs[0] ?? {};
+    selection.outputs.push({ id: newId(), quad, z: newId(), blend, opacity, hidden: false });
   }
 }
 
 // A straight selection stays an axis aligned rectangle when it is edited.
+// An empty, transparent layer covering the whole atlas.
+export function addBlankLayer(doc) {
+  const { width, height } = doc.atlas;
+  const number = 1 + Math.max(0, ...doc.blank.map((layer) => layer.number));
+  const layer = {
+    id: newId(),
+    number,
+    size: { w: Math.min(width, MAX_TEXTURE), h: Math.min(height, MAX_TEXTURE) },
+    quad: rectQuad(0, 0, width, height),
+    z: newId(),
+    blend: 'source-over',
+    opacity: 1,
+    hidden: false,
+  };
+  doc.blank.push(layer);
+  return layer;
+}
+
+// Copies layers on top, painting included. A copy of an output counts as one more output of
+// its selection, so the output count always matches the layers. Returns the new ids.
+export function duplicateLayers(doc, ids) {
+  const copies = [];
+  const chosen = allOutputs(doc)
+    .filter((item) => ids.has(item.output.id))
+    .sort((a, b) => a.output.z - b.output.z);
+  for (const { selection, output } of chosen) {
+    const list = selection ? selection.outputs : doc.blank;
+    if (selection && list.length >= MAX_OUTPUTS) continue;
+    const copy = { ...structuredClone(output), id: newId(), z: newId() };
+    if (selection) copy.quad = copy.quad.map((p) => ({ x: p.x + 16, y: p.y + 16 }));
+    else copy.number = 1 + Math.max(0, ...doc.blank.map((layer) => layer.number));
+    list.push(copy);
+    copies.push(copy.id);
+  }
+  return copies;
+}
+
+export function removeLayers(doc, ids) {
+  for (const selection of doc.selections) {
+    selection.outputs = selection.outputs.filter((output) => !ids.has(output.id));
+  }
+  doc.blank = doc.blank.filter((layer) => !ids.has(layer.id));
+}
+
 export function addSelection(doc, imageId, corners, straight = false) {
   const selection = {
     id: newId(),

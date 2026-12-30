@@ -17,7 +17,11 @@ Build it (below) and open `dist/texture_ripper.html` in a browser.
 5. Paint colors on an output with the brush, or erase parts of it. The color picker has an
    eyedropper that samples the images or the atlas, and shows the color as HEX, HEX8, RGB, RGBA,
    HSL or HSLA with a copy button. "Clear painting and erasing" undoes both.
-6. Pick the image format (PNG, JPEG, WebP, TIFF or BMP) and save the atlas, or every output
+6. Every output is a layer: the layers button (L) lists them to change the stacking order, blend
+   mode (including subtract and divide), opacity and visibility, to duplicate them, or to add an
+   empty layer to paint anywhere. A copy of an output counts in "Outputs" of its selection;
+   lowering that number removes the newest copies first.
+7. Pick the image format (PNG, JPEG, WebP, TIFF or BMP) and save the atlas, or every output
    as a ZIP. JPEG and BMP have no transparency and use the background color instead.
 
 Number fields accept arithmetic, such as `512 * 2`, and step with the mouse wheel or the arrow
@@ -42,6 +46,8 @@ AVIF depends on browser support.
 | R                    | Straight rectangle    |
 | S / A                | Add rectangle / draw  |
 | X or Delete          | Delete selected       |
+| L                    | Layers                |
+| ] / [                | Layer up / down       |
 | T                    | Distort corners       |
 | B                    | Paint brush           |
 | E                    | Eraser                |

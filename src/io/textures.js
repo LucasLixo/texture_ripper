@@ -1,11 +1,12 @@
 // Source bitmaps and the cache of extracted textures. None of this is part of the document.
 import { textureSize } from '../core/model.js';
 import { extractTexture } from '../core/warp.js';
-import { canvasFromPixels } from './decode.js';
+import { canvasFromPixels, createCanvas } from './decode.js';
 
 export function createTextures() {
   const sources = new Map();
   const cache = new Map();
+  const blanks = new Map();
 
   const pixelsOf = (source) => {
     source.pixels ??= source.canvas
@@ -14,7 +15,26 @@ export function createTextures() {
     return source.pixels;
   };
 
+  // Transparent texture of an empty layer; painting is added on top like on any other.
+  const blankTexture = ({ id, size }) => {
+    let entry = blanks.get(id);
+    if (!entry) {
+      const canvas = createCanvas(size.w, size.h);
+      const pixels = {
+        data: new Uint8ClampedArray(size.w * size.h * 4),
+        width: size.w,
+        height: size.h,
+      };
+      entry = { key: 'blank', canvas, pixels };
+      blanks.set(id, entry);
+    }
+    return entry;
+  };
+
   return {
+    of({ selection, output }, options) {
+      return selection ? this.get(selection, options) : blankTexture(output);
+    },
     addSource: (imageId, canvas) => sources.set(imageId, { canvas }),
     sourceCanvas: (imageId) => sources.get(imageId).canvas,
 

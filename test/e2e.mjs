@@ -745,6 +745,158 @@ for (const size of [
 await page.keyboard.press('Escape');
 await page.setViewportSize({ width: 1400, height: 800 });
 
+// Layers: stacking order, blend modes, opacity and visibility change the exported pixels.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png'), await fixture('blue.png')]);
+await page.waitForTimeout(400);
+await page.keyboard.press('Escape');
+await page.click('#rectangle'); // on the first image (red)
+await page.keyboard.press('Escape');
+const grid2 = await page.locator('#source').boundingBox();
+const k = Math.min(grid2.width / 2040, grid2.height / 1000) * 0.92;
+await page.mouse.click(grid2.x + grid2.width / 2 + 520 * k, grid2.y + grid2.height / 2);
+await page.click('#rectangle'); // on the second one (blue)
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+await page.click('#layers');
+const rows = page.locator('#layers-panel li .name');
+assert.equal(await rows.count(), 2);
+// Both outputs on the same spot: blue (newer) is on top.
+for (const row of [0, 1]) {
+  await rows.nth(row).click();
+  await page.keyboard.press('Escape');
+}
+await rows.nth(0).click();
+await rows.nth(1).click({ modifiers: ['Shift'] });
+await page.click('#pack');
+const spot0 = async () => (await inspect(await save('#export-atlas'), [[8, 8]])).pixels[0];
+await rows.nth(0).click();
+assert.match(await rows.nth(0).textContent(), /blue/);
+// Move the top layer over the other one with the output fields' pane: drag it in the atlas.
+const atlas3 = await page.locator('#atlas').boundingBox();
+const z3 = (Math.min(atlas3.width, atlas3.height) / 64) * 0.92;
+const on = (x, y) => [
+  atlas3.x + atlas3.width / 2 + (x - 32) * z3,
+  atlas3.y + atlas3.height / 2 + (y - 32) * z3,
+];
+await page.click('#layers');
+await page.mouse.move(...on(48, 16));
+await page.mouse.down();
+await page.mouse.move(...on(16, 16), { steps: 4 });
+await page.mouse.up();
+await page.click('#layers');
+isColor(await spot0(), [0, 0, 255, 255]);
+await page.click('#backward');
+isColor(await spot0(), [255, 0, 0, 255]);
+await page.click('#to-front');
+isColor(await spot0(), [0, 0, 255, 255]);
+await fill('#opacity', 50);
+isColor(await spot0(), [127, 0, 128, 255]);
+await fill('#opacity', 100);
+await page.click('#blend');
+await inside('#menu');
+await page.click('#menu button >> text="Screen"');
+isColor(await spot0(), [255, 0, 255, 255]);
+await page.click('#blend');
+await page.click('#menu button >> text="Multiply"');
+isColor(await spot0(), [0, 0, 0, 255]);
+await page.locator('#layers-panel li .eye').nth(0).click();
+isColor(await spot0(), [255, 0, 0, 255]);
+await page.click('#undo');
+isColor(await spot0(), [0, 0, 0, 255]);
+await page.screenshot({ path: 'dist/screenshot_layers.png' });
+await inside('#layers-panel');
+for (const size of [
+  { width: 360, height: 640 },
+  { width: 800, height: 360 },
+]) {
+  await page.setViewportSize(size);
+  if (await page.isVisible('#tab-atlas')) await page.click('#tab-atlas');
+  await inside('#layers-panel');
+  await page.screenshot({ path: `dist/screenshot_layers_${size.width}.png` });
+}
+await page.setViewportSize({ width: 1400, height: 800 });
+await page.click('#layers');
+
+// Empty layers, duplicates and the output count; the subtract mode.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+await page.click('#rectangle');
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+await page.click('#layers');
+const count = () => page.inputValue('#count');
+const layerRows = page.locator('#layers-panel li .name');
+await layerRows.nth(0).click();
+await page.click('#layer-duplicate');
+assert.equal(await count(), '2');
+assert.equal(await layerRows.count(), 2);
+await fill('#count', 1);
+assert.equal(await layerRows.count(), 1);
+await fill('#count', 3);
+assert.equal(await layerRows.count(), 3);
+await layerRows.nth(0).click();
+await page.click('#delete');
+assert.equal(await layerRows.count(), 2);
+await layerRows.nth(1).click();
+assert.equal(await count(), '2');
+await fill('#count', 1);
+
+// Paint white on an empty layer, outside and over the image, then subtract it.
+await page.click('#layer-new');
+assert.equal(await layerRows.count(), 2);
+assert.match(await layerRows.nth(0).textContent(), /^Layer 1$/);
+await page.click('#paint');
+await page.click('#paint-color');
+await page.click('#picker .swatches button >> nth=1');
+await page.keyboard.press('Escape');
+await fill('#brush', 12);
+await page.click('#layers');
+const paper = await page.locator('#atlas').boundingBox();
+const z4 = (Math.min(paper.width, paper.height) / 64) * 0.92;
+const spotOn = (x, y) => [
+  paper.x + paper.width / 2 + (x - 32) * z4,
+  paper.y + paper.height / 2 + (y - 32) * z4,
+];
+await page.mouse.click(...spotOn(48, 48));
+await page.mouse.click(...spotOn(8, 8));
+await page.click('#paint');
+const two = async () =>
+  (
+    await inspect(await save('#export-atlas'), [
+      [8, 8],
+      [48, 48],
+      [56, 8],
+    ])
+  ).pixels;
+let pixels = await two();
+isColor(pixels[0], [255, 255, 255, 255]);
+isColor(pixels[1], [255, 255, 255, 255]);
+isColor(pixels[2], [0, 0, 0, 0]);
+await page.click('#layers');
+await page.click('#blend');
+await page.click('#menu button >> text="Subtract"');
+pixels = await two();
+isColor(pixels[0], [0, 0, 0, 255]); // red - white
+isColor(pixels[1], [255, 255, 255, 255]); // nothing below
+await page.click('#blend');
+await page.click('#menu button >> text="Add"');
+isColor((await two())[0], [255, 255, 255, 255]);
+
+// The empty layer does not get in the way of the image below, and packing ignores it.
+await page.click('#layers');
+await page.keyboard.press('Escape');
+await page.mouse.click(...spotOn(24, 24));
+assert.equal(await count(), '1', 'the image under the empty layer is selected');
+await page.click('#pack');
+await page.click('#layers');
+assert.equal(await page.inputValue('#output-width'), '32');
+await page.screenshot({ path: 'dist/screenshot_blank.png' });
+await page.click('#layers');
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

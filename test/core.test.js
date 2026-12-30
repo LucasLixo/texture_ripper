@@ -14,8 +14,19 @@ import {
   rectFrom,
   surfaceMapper,
 } from '../src/core/geometry.js';
+import { blendPixels } from '../src/core/blend.js';
+import { layers, reorder } from '../src/core/layers.js';
 import { gridLayout } from '../src/core/layout.js';
-import { addImage, addSelection, createDocument, setOutputCount } from '../src/core/model.js';
+import {
+  addBlankLayer,
+  addImage,
+  addSelection,
+  allOutputs,
+  createDocument,
+  duplicateLayers,
+  removeLayers,
+  setOutputCount,
+} from '../src/core/model.js';
 import { pack } from '../src/core/pack.js';
 import { flipX, rectQuad, rectify, scale } from '../src/core/quad.js';
 import { createStore } from '../src/core/store.js';
@@ -227,4 +238,60 @@ test('color codes are written and read back in every format', () => {
   for (const bad of ['red', 'rgb(1, 2)', 'rgb(300, 0, 0)', '#12345']) {
     assert.equal(parseColor(bad), null, bad);
   }
+});
+
+test('outputs are layers that can be reordered', () => {
+  const doc = createDocument();
+  const image = addImage(doc, 'a.png', 100, 100);
+  const selection = addSelection(doc, image.id, rectQuad(0, 0, 10, 10));
+  setOutputCount(doc, selection, 3);
+  const [a, b, c] = selection.outputs.map((o) => o.id);
+  const order = () => layers(doc).map((item) => item.output.id);
+  assert.deepEqual(order(), [a, b, c]);
+  reorder(doc, new Set([a]), 'forward');
+  assert.deepEqual(order(), [b, a, c]);
+  reorder(doc, new Set([c]), 'back');
+  assert.deepEqual(order(), [c, b, a]);
+  reorder(doc, new Set([c, b]), 'forward');
+  assert.deepEqual(order(), [a, c, b]);
+  reorder(doc, new Set([a]), 'front');
+  assert.deepEqual(order(), [c, b, a]);
+});
+
+test('subtract and divide follow the alpha rules', () => {
+  const base = new Uint8ClampedArray([200, 100, 50, 255, 10, 20, 30, 0]);
+  const top = new Uint8ClampedArray([50, 150, 50, 255, 9, 9, 9, 255]);
+  blendPixels(base, top, 'subtract', 1);
+  assert.deepEqual([...base], [150, 0, 0, 255, 9, 9, 9, 255]);
+  const half = new Uint8ClampedArray([200, 200, 200, 255]);
+  blendPixels(half, new Uint8ClampedArray([200, 200, 200, 255]), 'subtract', 0.5);
+  assert.deepEqual([...half], [100, 100, 100, 255]);
+});
+
+test('layer copies and the output count stay in step', () => {
+  const doc = createDocument();
+  const image = addImage(doc, 'a.png', 100, 100);
+  const selection = addSelection(doc, image.id, rectQuad(0, 0, 10, 10));
+  const [first] = selection.outputs;
+  first.strokes = [{ color: '#ff0000', ru: 1, rv: 1, points: [{ u: 0, v: 0 }] }];
+  const [copy] = duplicateLayers(doc, new Set([first.id]));
+  assert.equal(selection.outputs.length, 2);
+  assert.deepEqual(selection.outputs[1].strokes, first.strokes);
+  setOutputCount(doc, selection, 3);
+  assert.equal(selection.outputs.length, 3);
+  assert.equal(selection.outputs[2].strokes, undefined);
+  removeLayers(doc, new Set([copy]));
+  assert.equal(selection.outputs.length, 2);
+
+  const blank = addBlankLayer(doc);
+  duplicateLayers(doc, new Set([blank.id]));
+  setOutputCount(doc, selection, 0);
+  assert.deepEqual(
+    allOutputs(doc).map((item) => item.selection),
+    [null, null],
+  );
+  assert.deepEqual(
+    doc.blank.map((layer) => layer.number),
+    [1, 2],
+  );
 });

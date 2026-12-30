@@ -34,8 +34,32 @@ import pan_tool from '@material-design-icons/svg/filled/pan_tool.svg';
 
 import crop_landscape from '@material-design-icons/svg/filled/crop_landscape.svg';
 
+import flip_to_back from '@material-design-icons/svg/filled/flip_to_back.svg';
+import flip_to_front from '@material-design-icons/svg/filled/flip_to_front.svg';
+import keyboard_arrow_down from '@material-design-icons/svg/filled/keyboard_arrow_down.svg';
+import keyboard_arrow_up from '@material-design-icons/svg/filled/keyboard_arrow_up.svg';
+import layers_icon from '@material-design-icons/svg/filled/layers.svg';
+import vertical_align_bottom from '@material-design-icons/svg/filled/vertical_align_bottom.svg';
+import vertical_align_top from '@material-design-icons/svg/filled/vertical_align_top.svg';
+import visibility from '@material-design-icons/svg/filled/visibility.svg';
+import visibility_off from '@material-design-icons/svg/filled/visibility_off.svg';
+
+import add from '@material-design-icons/svg/filled/add.svg';
+import library_add from '@material-design-icons/svg/filled/library_add.svg';
+
 export const icons = {
   add_photo_alternate,
+  add,
+  library_add,
+  flip_to_back,
+  flip_to_front,
+  keyboard_arrow_down,
+  keyboard_arrow_up,
+  layers: layers_icon,
+  vertical_align_bottom,
+  vertical_align_top,
+  visibility,
+  visibility_off,
   crop_landscape,
   brush,
   colorize,
