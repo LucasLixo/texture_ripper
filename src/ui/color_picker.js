@@ -1,12 +1,13 @@
 // A small color picker drawn inside the page, instead of the native popup.
 import { hexToHsv, hsvToHex } from '../core/color.js';
 import { capture } from './viewport.js';
-import { showPopup } from './popup.js';
+import { hidePopups, showPopup } from './popup.js';
 
 const SWATCHES = ['#000000', '#ffffff', '#808080', '#e0e0e0', '#ff0000', '#00ff00', '#0000ff'];
 
-// `start` returns an edit session: { preview(hex), end() }.
-export function createColorPicker(root, start) {
+// open() takes `start`, which returns an edit session: { preview(hex), end() }.
+export function createColorPicker(root, { eyedropper }) {
+  let start = null;
   const area = root.querySelector('.sv');
   const strip = root.querySelector('.hue');
   const field = root.querySelector('input');
@@ -96,8 +97,19 @@ export function createColorPicker(root, start) {
     }),
   );
 
+  root.querySelector('.eyedropper').addEventListener('click', () => {
+    const session = start;
+    hidePopups();
+    eyedropper((hex) => {
+      const edit = session();
+      edit.preview(hex);
+      edit.end();
+    });
+  });
+
   return {
-    open(hex, x, y) {
+    open(hex, x, y, target) {
+      start = target;
       color = hexToHsv(hex);
       showPopup(root, x, y);
       paint();

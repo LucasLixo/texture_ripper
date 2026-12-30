@@ -12,6 +12,16 @@ export function createCanvas(width, height) {
   return canvas;
 }
 
+// "#rrggbb" of one pixel, or null outside the canvas and where it is fully transparent.
+export function pixelColor(canvas, x, y) {
+  if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return null;
+  const one = createCanvas(1, 1).getContext('2d');
+  one.drawImage(canvas, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
+  const [r, g, b, a] = one.getImageData(0, 0, 1, 1).data;
+  if (!a) return null;
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function canvasFromPixels({ data, width, height }) {
   const canvas = createCanvas(width, height);
   canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);

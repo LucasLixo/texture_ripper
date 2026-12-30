@@ -429,12 +429,12 @@ for (const [width, height, share] of [
 }
 
 // Zoom indicator: bottom right of the atlas; the button restores zoom and camera position.
-const level = () => page.textContent('#zoom-level');
-await page.click('#zoom-reset');
+const level = () => page.textContent('#atlas-zoom');
+await page.click('#atlas-reset');
 await page.waitForTimeout(100);
 const initial = await level();
 const atlasArea = await page.locator('#atlas').boundingBox();
-const badge = await page.locator('.zoom').boundingBox();
+const badge = await page.locator('#atlas-section .zoom').boundingBox();
 assert.ok(atlasArea.x + atlasArea.width - (badge.x + badge.width) < 16);
 assert.ok(atlasArea.y + atlasArea.height - (badge.y + badge.height) < 16);
 const shot = () => page.evaluate(() => document.querySelector('#atlas').toDataURL());
@@ -446,18 +446,18 @@ await page.mouse.move(atlasArea.x + 200, atlasArea.y + 160);
 await page.mouse.up({ button: 'middle' });
 await page.waitForTimeout(100);
 assert.notEqual(await level(), initial);
-await page.click('#zoom-reset');
+await page.click('#atlas-reset');
 await page.waitForTimeout(100);
 assert.equal(await level(), initial);
 assert.equal(await shot(), framed, 'camera position restored');
 
 // Erasing in one drag gives the same pixels as rebuilding from the stored strokes.
 await page.click('#erase');
-await page.click('#zoom-reset');
+await page.click('#atlas-reset');
 await page.mouse.move(atlasArea.x + atlasArea.width / 2, atlasArea.y + atlasArea.height / 2);
 const untouched = await save('#export-atlas');
 const first = await page.locator('#atlas').boundingBox();
-await page.click('#zoom-reset');
+await page.click('#atlas-reset');
 await page.mouse.move(first.x + first.width / 2 - 100, first.y + first.height / 2 - 100);
 await page.mouse.down();
 await page.mouse.move(first.x + first.width / 2 + 40, first.y + first.height / 2 + 40, {
@@ -474,7 +474,7 @@ assert.deepEqual(
   (await inspect(await save('#export-atlas'), spot)).pixels,
 );
 await page.click('#erase');
-await page.click('#zoom-reset');
+await page.click('#atlas-reset');
 await page.waitForTimeout(100);
 await page.screenshot({ path: 'dist/screenshot_zoom.png' });
 
@@ -514,13 +514,94 @@ await page.screenshot({ path: 'dist/screenshot_zoom.png' });
   }
   await tiny.locator('#atlas').dispatchEvent('wheel', { deltaY: -300 });
   await tiny.waitForTimeout(100);
-  const zoom = await tiny.textContent('#zoom-level');
+  const zoom = await tiny.textContent('#atlas-zoom');
   await tiny.tap('#tab-source');
   await tiny.tap('#tab-atlas');
   await tiny.waitForTimeout(200);
-  assert.equal(await tiny.textContent('#zoom-level'), zoom, 'zoom kept across tabs');
+  assert.equal(await tiny.textContent('#atlas-zoom'), zoom, 'zoom kept across tabs');
   await small.close();
 }
+
+// Camera: the pan button and right button drag move the view without editing anything.
+await page.click('#atlas-reset');
+await page.waitForTimeout(100);
+const image = () => page.evaluate(() => document.querySelector('#atlas').toDataURL());
+const home = await image();
+const pane2 = await page.locator('#atlas').boundingBox();
+const [px, py] = [pane2.x + pane2.width / 2, pane2.y + pane2.height / 2];
+const dragBy = async (button) => {
+  await page.mouse.move(px, py);
+  await page.mouse.down({ button });
+  await page.mouse.move(px + 80, py + 60, { steps: 3 });
+  await page.mouse.up({ button });
+  await page.waitForTimeout(100);
+};
+await page.keyboard.press('Escape');
+await dragBy('right');
+assert.equal(await page.isVisible('#menu'), false, 'a right drag opens no menu');
+assert.notEqual(await image(), home);
+await page.click('#atlas-reset');
+await page.click('#atlas-pan');
+await dragBy('left');
+await page.click('#atlas-pan');
+assert.notEqual(await image(), home);
+await page.click('#atlas-reset');
+
+// Brush: paints a color on one output; the eyedropper picks colors from the source images.
+await page.click('#paint');
+await page.click('#paint-color');
+await page.click('#picker .swatches button >> nth=6');
+await page.keyboard.press('Escape');
+await fill('#brush', 10);
+const zoom2 = (Math.min(pane2.width, pane2.height) / 64) * 0.92;
+await page.mouse.click(px - 16 * zoom2, py - 16 * zoom2);
+const painted = await inspect(await save('#export-atlas'), [[16, 16]]);
+isColor(painted.pixels[0], [0, 0, 255, 255]);
+await page.click('#source-reset');
+await page.click('#paint-color');
+await page.click('#picker .eyedropper');
+const sourcePane = await page.locator('#source').boundingBox();
+await page.mouse.click(sourcePane.x + sourcePane.width / 2, sourcePane.y + sourcePane.height / 2);
+assert.equal(
+  await page.locator('#paint-color').evaluate((b) => b.style.background),
+  'rgb(255, 0, 0)',
+);
+await page.click('#undo');
+await page.click('#paint');
+
+// A right click without movement still opens the menu of an output.
+await page.mouse.click(px - 16 * zoom2, py - 16 * zoom2, { button: 'right' });
+assert.equal(await page.isVisible('#menu'), true);
+await page.keyboard.press('Escape');
+
+// Source badge: center one imported image, then go back to the whole grid.
+await page.setInputFiles('#files', [await fixture('blue.png')]);
+await page.waitForTimeout(300);
+await page.click('#source-reset');
+await page.waitForTimeout(100);
+const whole = await page.textContent('#source-zoom');
+const view2 = () => page.evaluate(() => document.querySelector('#source').toDataURL());
+await page.click('#focus');
+await page.click('#menu button >> text=red.png');
+await page.waitForTimeout(100);
+assert.notEqual(await page.textContent('#source-zoom'), whole);
+const centerColor = await page.evaluate(() => {
+  const canvas = document.querySelector('#source');
+  const pixel = canvas
+    .getContext('2d')
+    .getImageData(canvas.width / 2 + 3, canvas.height / 2 + 3, 1, 1);
+  return [...pixel.data];
+});
+isColor(centerColor, colors[0]);
+const focusedView = await view2();
+await page.mouse.move(sourcePane.x + 60, sourcePane.y + 60);
+await page.mouse.down({ button: 'right' });
+await page.mouse.move(sourcePane.x + 160, sourcePane.y + 120, { steps: 3 });
+await page.mouse.up({ button: 'right' });
+await page.waitForTimeout(100);
+assert.notEqual(await view2(), focusedView);
+await page.click('#source-reset');
+await page.screenshot({ path: 'dist/screenshot_tools.png' });
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

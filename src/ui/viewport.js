@@ -16,7 +16,7 @@ export function capture(element, pointerId) {
   }
 }
 
-export function createViewport(canvas, { draw, press, menu }) {
+export function createViewport(canvas, { draw, press, menu, panning }) {
   const context = canvas.getContext('2d');
   const view = { scale: 1, x: 0, y: 0 };
   let frame = 0;
@@ -74,15 +74,23 @@ export function createViewport(canvas, { draw, press, menu }) {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
-  const panDrag = (start) => {
+  const panDrag = (start, click) => {
     const origin = { x: view.x, y: view.y };
+    let moved = false;
     return {
       move(_, screen) {
+        moved ||= dist(start, screen) > 4;
         view.x = origin.x + screen.x - start.x;
         view.y = origin.y + screen.y - start.y;
       },
+      up() {
+        if (!moved) click?.();
+      },
     };
   };
+  // The right button pans; a click without movement opens the menu instead. The native
+  // contextmenu event of that button comes before or after the release, depending on the OS.
+  let ignoreMenu = false;
 
   // One pointer drags; a second finger cancels that edit and starts a pinch (zoom and pan).
   const pointers = new Map();
@@ -101,7 +109,8 @@ export function createViewport(canvas, { draw, press, menu }) {
   };
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button === 2) return;
+    ignoreMenu = event.button === 2;
+    if (event.button === 2 && pointers.size) return;
     event.preventDefault();
     document.activeElement?.blur();
     const screen = position(event);
@@ -115,8 +124,14 @@ export function createViewport(canvas, { draw, press, menu }) {
       // In mouse mode fingers only move the view; editing is done with the cursor.
       const finger =
         event.pointerType === 'touch' && document.body.classList.contains('mouse-mode');
-      const pan = event.button === 1 || spaceDown || finger;
-      drag = (!pan && press(viewport.toWorld(screen), screen, event)) || panDrag(screen);
+      const pan = event.button === 1 || spaceDown || finger || panning?.();
+      if (event.button === 2) {
+        const world = viewport.toWorld(screen);
+        const { clientX, clientY } = event;
+        drag = panDrag(screen, () => menu?.(world, { clientX, clientY }));
+      } else {
+        drag = (!pan && press(viewport.toWorld(screen), screen, event)) || panDrag(screen);
+      }
     }
     viewport.invalidate();
   });
@@ -156,7 +171,9 @@ export function createViewport(canvas, { draw, press, menu }) {
   );
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
-    menu?.(viewport.toWorld(position(event)), event);
+    // Long press, menu key and the virtual mouse arrive only as this event.
+    if (!ignoreMenu) menu?.(viewport.toWorld(position(event)), event);
+    ignoreMenu = false;
   });
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Space') spaceDown = true;

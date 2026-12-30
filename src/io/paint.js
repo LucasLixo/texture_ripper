@@ -1,14 +1,19 @@
-// Applies the eraser strokes of one output to the texture it shares with its siblings.
+// Applies the brush and eraser strokes of one output to the texture it shares with its siblings.
 import { createCanvas } from './decode.js';
 
 // One working canvas per output. While a stroke grows only its new part is painted; anything
 // else (undo, another texture) rebuilds the canvas from all strokes.
 const cache = new Map();
 
-function paint(context, { ru, rv, points }, from) {
+function paint(context, { color, ru, rv, points }, from) {
   const { width, height } = context.canvas;
   // In this scaled space the brush is a circle of radius 1.
   context.save();
+  context.globalCompositeOperation = color ? 'source-over' : 'destination-out';
+  if (color) {
+    context.fillStyle = color;
+    context.strokeStyle = color;
+  }
   context.scale(ru * width, rv * height);
   context.beginPath();
   if (points.length === 1) {
@@ -38,14 +43,13 @@ function build(texture) {
   const canvas = createCanvas(width, height);
   const context = canvas.getContext('2d');
   context.drawImage(texture.canvas, 0, 0);
-  context.globalCompositeOperation = 'destination-out';
   context.lineCap = 'round';
   context.lineJoin = 'round';
   context.lineWidth = 2;
   return { base: texture, canvas, context, painted: [], strokes: null, result: null };
 }
 
-export function erasedTexture(texture, output) {
+export function paintedTexture(texture, output) {
   const { id, strokes } = output;
   if (!strokes?.length) return texture;
   let entry = cache.get(id);

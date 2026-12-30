@@ -24,8 +24,9 @@ import {
   translate,
 } from '../core/quad.js';
 import { snapBox } from '../core/snap.js';
-import { erasedTexture } from '../io/erase.js';
-import { drawOutput } from '../io/render.js';
+import { pixelColor } from '../io/decode.js';
+import { paintedTexture } from '../io/paint.js';
+import { drawOutput, renderAtlas } from '../io/render.js';
 import { t } from './i18n.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
@@ -98,6 +99,7 @@ export function createAtlasView(canvas, app) {
   // Pointer position, to outline the eraser brush.
   let hover = null;
 
+  const brushing = () => ui.erase || ui.paint;
   const selected = () => allOutputs(store.doc).filter((item) => ui.outputIds.has(item.output.id));
 
   // Handle positions: the quad itself for one output, the bounding box for several.
@@ -119,7 +121,7 @@ export function createAtlasView(canvas, app) {
   };
 
   function draw(context, viewport) {
-    app.showZoom(viewport.scale);
+    app.showZoom('atlas', viewport.scale);
     const { atlas } = store.doc;
     viewport.useWorld();
     if (atlas.transparent) {
@@ -129,12 +131,12 @@ export function createAtlasView(canvas, app) {
     }
     context.fillRect(0, 0, atlas.width, atlas.height);
     for (const { selection, output } of allOutputs(store.doc)) {
-      const texture = erasedTexture(textures.get(selection, { stale: app.dragging }), output);
+      const texture = paintedTexture(textures.get(selection, { stale: app.dragging }), output);
       if (live && !isParallelogram(output.quad)) drawMesh(context, texture, output.quad);
       else drawOutput(context, texture, output.quad);
     }
     viewport.useScreen();
-    if (ui.erase && hover) {
+    if (brushing() && hover) {
       const p = viewport.toScreen(hover);
       context.beginPath();
       context.arc(p.x, p.y, (ui.brush / 2) * viewport.scale, 0, Math.PI * 2);
@@ -145,7 +147,7 @@ export function createAtlasView(canvas, app) {
       context.strokeStyle = '#fff';
       context.stroke();
     }
-    const items = ui.erase ? [] : selected();
+    const items = brushing() ? [] : selected();
     context.lineWidth = 1;
     context.strokeStyle = '#3bbdff';
     for (const { output } of items) {
@@ -303,10 +305,10 @@ export function createAtlasView(canvas, app) {
   }
 
   // Strokes are replaced, never mutated, so that cached textures notice the change.
-  function eraseDrag(id, world) {
+  function strokeDrag(id, world) {
     const before = store.snapshot();
     const start = findOutput(store.doc, id).output;
-    const stroke = createStroke(start.quad, world, ui.brush);
+    const stroke = createStroke(start.quad, world, ui.brush, ui.paint ? ui.color : null);
     const previous = start.strokes ?? [];
     const apply = () => {
       findOutput(store.doc, id).output.strokes = [...previous, { ...stroke }];
@@ -338,14 +340,15 @@ export function createAtlasView(canvas, app) {
 
   function press(world, screen, event) {
     app.pane = 'atlas';
-    if (ui.erase) {
+    if (ui.picking) return { up: () => app.pickColor(pick(world)) };
+    if (brushing()) {
       hover = world;
       const target = outputAt(world);
       if (!target) return null;
       ui.outputIds = new Set([target.output.id]);
       ui.selectionId = target.selection.id;
       app.refresh();
-      return eraseDrag(target.output.id, world);
+      return strokeDrag(target.output.id, world);
     }
     const items = selected();
     if (items.length) {
@@ -375,6 +378,9 @@ export function createAtlasView(canvas, app) {
     return ui.outputIds.has(id) ? moveDrag(world) : {};
   }
 
+  // Eyedropper: the color the atlas will export at that point.
+  const pick = (world) => pixelColor(renderAtlas(store.doc, textures), world.x, world.y);
+
   function menu(world, event) {
     const hit = outputAt(world);
     if (!hit) return;
@@ -389,10 +395,10 @@ export function createAtlasView(canvas, app) {
     ]);
   }
 
-  const view = createViewport(canvas, { draw, press, menu });
+  const view = createViewport(canvas, { draw, press, menu, panning: () => ui.pan.atlas });
 
   canvas.addEventListener('pointermove', (event) => {
-    if (!ui.erase) return;
+    if (!brushing()) return;
     const rect = canvas.getBoundingClientRect();
     hover = view.toWorld({ x: event.clientX - rect.left, y: event.clientY - rect.top });
     view.invalidate();

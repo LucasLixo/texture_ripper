@@ -27,8 +27,17 @@ import translate from '@material-design-icons/svg/filled/translate.svg';
 import center_focus_strong from '@material-design-icons/svg/filled/center_focus_strong.svg';
 import zoom_in from '@material-design-icons/svg/filled/zoom_in.svg';
 
+import brush from '@material-design-icons/svg/filled/brush.svg';
+import colorize from '@material-design-icons/svg/filled/colorize.svg';
+import image_search from '@material-design-icons/svg/filled/image_search.svg';
+import pan_tool from '@material-design-icons/svg/filled/pan_tool.svg';
+
 export const icons = {
   add_photo_alternate,
+  brush,
+  colorize,
+  image_search,
+  pan_tool,
   center_focus_strong,
   zoom_in,
   auto_fix_normal,

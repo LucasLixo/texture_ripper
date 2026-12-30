@@ -66,6 +66,12 @@ const ui = {
   draft: null,
   distort: false,
   erase: false,
+  paint: false,
+  color: prefs.get('color', '#ff0000'),
+  // Set while the eyedropper waits for a click: receives the picked color.
+  picking: null,
+  // Camera tool of each panel: dragging moves the view.
+  pan: { source: false, atlas: false },
   brush: 32,
   format: 'png',
   quality: 92,
@@ -151,7 +157,13 @@ app.refresh = () => {
   $('quality-field').hidden = !FORMATS[ui.format].lossy;
   show('quality', ui.quality);
   $('erase').classList.toggle('active', ui.erase);
-  $('brush-field').hidden = !ui.erase;
+  $('brush-field').hidden = !ui.erase && !ui.paint;
+  $('paint').classList.toggle('active', ui.paint);
+  $('paint-color').hidden = !ui.paint;
+  $('paint-color').style.background = ui.color;
+  $('source-pan').classList.toggle('active', ui.pan.source);
+  $('atlas-pan').classList.toggle('active', ui.pan.atlas);
+  document.body.classList.toggle('picking', Boolean(ui.picking));
   show('brush', ui.brush);
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
@@ -162,8 +174,17 @@ app.refresh = () => {
 store.subscribe(app.refresh);
 
 // 100% means one atlas pixel per screen (CSS) pixel.
-app.showZoom = (scale) => {
-  $('zoom-level').textContent = `${Math.round(scale * 100)}%`;
+app.showZoom = (panel, scale) => {
+  $(`${panel}-zoom`).textContent = `${Math.round(scale * 100)}%`;
+};
+
+app.pickColor = (hex) => {
+  if (!hex) return app.notify(t('pickHint'));
+  const use = ui.picking;
+  ui.picking = null;
+  $('toast').hidden = true;
+  use(hex);
+  app.refresh();
 };
 
 app.showMenu = (x, y, entries) => {
@@ -208,7 +229,15 @@ const chooseLanguage = (choice) => {
   app.refresh();
 };
 
-const colorPicker = createColorPicker($('picker'), () => {
+const colorPicker = createColorPicker($('picker'), {
+  eyedropper(use) {
+    ui.picking = use;
+    app.notify(t('pickHint'));
+    app.refresh();
+  },
+});
+
+const backgroundEdit = () => {
   const before = store.snapshot();
   return {
     preview(hex) {
@@ -217,7 +246,18 @@ const colorPicker = createColorPicker($('picker'), () => {
     },
     end: () => store.commit(before),
   };
+};
+const paintEdit = () => ({
+  preview(hex) {
+    ui.color = hex;
+    app.refresh();
+  },
+  end: () => prefs.set('color', ui.color),
 });
+const openPicker = (button, color, edit) => {
+  const box = $(button).getBoundingClientRect();
+  colorPicker.open(color, box.left, box.bottom + 4, edit);
+};
 
 const mouse = createVirtualMouse({
   pad: $('pad'),
@@ -317,11 +357,14 @@ function showTab(name) {
   }
 }
 
+// The atlas tools exclude each other.
+const TOOLS = ['distort', 'erase', 'paint'];
 const toggle = (key) => () => {
   ui[key] = !ui[key];
-  // The two atlas tools exclude each other.
-  if (ui[key] && key === 'erase') ui.distort = false;
-  if (ui[key] && key === 'distort') ui.erase = false;
+  if (ui[key] && TOOLS.includes(key)) {
+    for (const other of TOOLS) ui[other] = other === key;
+    ui.pan.atlas = false;
+  }
   ui.draft = null;
   app.refresh();
 };
@@ -364,7 +407,7 @@ const actions = {
     if (!allOutputs(store.doc).length) return app.notify(t('noOutputs'));
     await downloadOutputs(store.doc, app.textures, exportOptions());
   },
-  'zoom-reset': () => atlasView.fit(),
+  'atlas-reset': () => atlasView.fit(),
   erase: toggle('erase'),
   restore: () =>
     store.change((doc) => {
@@ -381,9 +424,28 @@ const actions = {
       app.refresh();
     });
   },
-  background: () => {
-    const box = $('background').getBoundingClientRect();
-    colorPicker.open(store.doc.atlas.background, box.left, box.bottom + 4);
+  background: () => openPicker('background', store.doc.atlas.background, backgroundEdit),
+  'paint-color': () => openPicker('paint-color', ui.color, paintEdit),
+  paint: toggle('paint'),
+  'source-pan': () => {
+    ui.pan.source = !ui.pan.source;
+    app.refresh();
+  },
+  'atlas-pan': () => {
+    ui.pan.atlas = !ui.pan.atlas;
+    app.refresh();
+  },
+  'source-reset': () => sourceView.fit(),
+  focus: () => {
+    const { images } = store.doc;
+    if (!images.length) return app.notify(t('addFirst'));
+    const names = Object.fromEntries(images.map((image) => [image.id, image.name]));
+    showChoices('focus', names, String(ui.imageId), (id) => {
+      ui.imageId = Number(id);
+      ui.selectionId = null;
+      sourceView.focus(ui.imageId);
+      app.refresh();
+    });
   },
 };
 
@@ -505,6 +567,7 @@ const shortcuts = {
   KeyP: 'pack',
   KeyT: 'distort',
   KeyE: 'erase',
+  KeyB: 'paint',
   KeyM: 'mouse',
   KeyD: 'export-textures',
   KeyF: 'export-atlas',
@@ -524,6 +587,7 @@ window.addEventListener('keydown', (event) => {
     ui.imageId = null;
     ui.outputIds = new Set();
     hidePopups();
+    ui.picking = null;
     app.refresh();
   } else if (shortcuts[event.code]) {
     event.preventDefault();

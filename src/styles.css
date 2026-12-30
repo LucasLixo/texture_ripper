@@ -93,6 +93,9 @@ fieldset:disabled {
   min-width: 4.5ch;
   text-align: right;
 }
+.picking canvas {
+  cursor: crosshair;
+}
 #hint {
   position: absolute;
   inset: 45% 0 auto;
@@ -195,6 +198,9 @@ svg {
   width: 220px;
   touch-action: none;
   cursor: crosshair;
+}
+#picker .eyedropper {
+  justify-content: center;
 }
 #picker input {
   width: 100%;

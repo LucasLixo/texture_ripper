@@ -48,6 +48,17 @@
         <div class="stage">
           <canvas id="source"></canvas>
           <p id="hint" data-i18n="hint"></p>
+          <div class="zoom">
+            <span data-icon="zoom_in"></span>
+            <output id="source-zoom"></output>
+            <button id="source-pan" data-icon="pan_tool" data-i18n-title="pan"></button>
+            <button id="focus" data-icon="image_search" data-i18n-title="focusImage"></button>
+            <button
+              id="source-reset"
+              data-icon="center_focus_strong"
+              data-i18n-title="resetView"
+            ></button>
+          </div>
         </div>
         <footer>
           <fieldset id="selection-panel" disabled>
@@ -99,18 +110,21 @@
           <canvas id="atlas"></canvas>
           <div class="zoom">
             <span data-icon="zoom_in"></span>
-            <output id="zoom-level"></output>
+            <output id="atlas-zoom"></output>
+            <button id="atlas-pan" data-icon="pan_tool" data-i18n-title="pan"></button>
             <button
-              id="zoom-reset"
+              id="atlas-reset"
               data-icon="center_focus_strong"
               data-i18n-title="resetView"
             ></button>
           </div>
         </div>
         <footer>
+          <button id="paint" data-icon="brush" data-i18n-title="paint"></button>
           <button id="erase" data-icon="auto_fix_normal" data-i18n-title="erase"></button>
+          <button id="paint-color" class="swatch" data-i18n-title="paintColor"></button>
           <label id="brush-field">
-            <span data-i18n="brush"></span> <input id="brush" type="text" autocomplete="off" />
+            <span data-i18n="size"></span> <input id="brush" type="text" autocomplete="off" />
           </label>
           <fieldset id="output-panel" disabled>
             <label
@@ -152,6 +166,7 @@
       <canvas class="hue" width="220" height="18"></canvas>
       <input type="text" maxlength="7" autocomplete="off" />
       <div class="swatches"></div>
+      <button class="eyedropper" data-icon="colorize" data-i18n-title="eyedropper"></button>
     </div>
     <ul id="menu" class="popup" hidden></ul>
     <output id="toast" hidden></output>

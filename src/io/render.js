@@ -5,7 +5,7 @@ import { isParallelogram, translate } from '../core/quad.js';
 import { warpToQuad } from '../core/warp.js';
 import { canvasFromPixels, createCanvas } from './decode.js';
 import { FORMATS, encode } from './encode.js';
-import { erasedTexture } from './erase.js';
+import { paintedTexture } from './paint.js';
 import { zip } from './zip.js';
 
 // Warped canvases by quad. A quad is replaced, never mutated, when an output changes.
@@ -51,7 +51,7 @@ export function renderAtlas(doc, textures) {
     context.fillRect(0, 0, width, height);
   }
   for (const { selection, output } of allOutputs(doc)) {
-    drawOutput(context, erasedTexture(textures.get(selection), output), output.quad);
+    drawOutput(context, paintedTexture(textures.get(selection), output), output.quad);
   }
   return canvas;
 }
@@ -61,7 +61,7 @@ export function renderOutput(selection, output, textures) {
   const canvas = createCanvas(Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h)));
   drawOutput(
     canvas.getContext('2d'),
-    erasedTexture(textures.get(selection), output),
+    paintedTexture(textures.get(selection), output),
     translate(output.quad, -box.x, -box.y),
   );
   return canvas;

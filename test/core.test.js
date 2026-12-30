@@ -187,6 +187,8 @@ test('colors survive the round trip', () => {
 test('eraser strokes are stored in texture coordinates', () => {
   const stroke = createStroke(rectQuad(10, 10, 100, 50), { x: 60, y: 35 }, 10);
   assert.deepEqual([stroke.ru, stroke.rv], [0.05, 0.1]);
+  assert.equal(stroke.color, null);
+  assert.equal(createStroke(rectQuad(0, 0, 1, 1), { x: 0, y: 0 }, 1, '#0000ff').color, '#0000ff');
   assert.ok(Math.abs(stroke.points[0].u - 0.5) < 1e-9);
   assert.ok(Math.abs(stroke.points[0].v - 0.5) < 1e-9);
 });

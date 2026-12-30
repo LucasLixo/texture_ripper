@@ -15,6 +15,7 @@ import {
 import { gridLayout } from '../core/layout.js';
 import { addSelection } from '../core/model.js';
 import { t } from './i18n.js';
+import { pixelColor } from '../io/decode.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
 const STEPS = 24;
@@ -53,7 +54,14 @@ export function createSourceView(canvas, app) {
     return curvePoint(selection.corners[i], selection.corners[j], selection.bends[edge], 0.5);
   };
 
+  // The image zoom percentages refer to: the selected one, or the first.
+  const focused = () => {
+    const cells = layout();
+    return cells.find((cell) => cell.id === ui.imageId) ?? cells[0];
+  };
+
   function draw(context, viewport) {
+    app.showZoom('source', viewport.scale * (focused()?.scale ?? 1));
     viewport.useWorld();
     for (const cell of layout()) {
       context.drawImage(textures.sourceCanvas(cell.id), cell.x, cell.y, cell.width, cell.height);
@@ -181,8 +189,18 @@ export function createSourceView(canvas, app) {
     });
   }
 
+  // Eyedropper: the color of the original image under the pointer.
+  function pick(world) {
+    const cell = cellAt(world);
+    if (!cell) return null;
+    const p = toImage(cell, world);
+    const source = textures.sourceCanvas(cell.id);
+    return pixelColor(source, p.x, p.y);
+  }
+
   function press(world, screen) {
     app.pane = 'source';
+    if (ui.picking) return { up: () => app.pickColor(pick(world)) };
     if (ui.drawing) {
       return {
         up() {
@@ -205,7 +223,7 @@ export function createSourceView(canvas, app) {
     return hit ? moveDrag(hit, world) : null;
   }
 
-  const view = createViewport(canvas, { draw, press });
+  const view = createViewport(canvas, { draw, press, panning: () => ui.pan.source });
 
   canvas.addEventListener('dblclick', (event) => {
     const selection = find(ui.selectionId);
@@ -230,6 +248,11 @@ export function createSourceView(canvas, app) {
         w: Math.max(...cells.map((c) => c.x + c.width)),
         h: Math.max(...cells.map((c) => c.y + c.height)),
       });
+    },
+    // Frames one imported image in the middle of the panel.
+    focus(imageId) {
+      const cell = cellOf(imageId);
+      if (cell) view.fit({ x: cell.x, y: cell.y, w: cell.width, h: cell.height });
     },
     // Adds a rectangle in the middle of the selected (or first) image.
     addRectangle() {
