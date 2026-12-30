@@ -12,75 +12,148 @@
   <body data-tab="source">
     <input id="files" type="file" multiple accept="image/*,.heic,.heif,.tif,.tiff,.svg" hidden />
     <nav>
-      <button id="tab-source" class="tab active" data-tab-button="source" data-icon="image">
-        Source
+      <button
+        id="tab-source"
+        class="tab active"
+        data-tab-button="source"
+        data-i18n-title="source"
+        data-icon="image"
+      >
+        <span data-i18n="source"></span>
       </button>
-      <button id="tab-atlas" class="tab" data-tab-button="atlas" data-icon="grid_view">
-        Atlas
+      <button
+        id="tab-atlas"
+        class="tab"
+        data-tab-button="atlas"
+        data-i18n-title="atlas"
+        data-icon="grid_view"
+      >
+        <span data-i18n="atlas"></span>
       </button>
       <span class="spacer"></span>
-      <button id="delete" data-icon="delete" title="Delete selected (X)"></button>
-      <button id="undo" data-icon="undo" title="Undo (Ctrl+Z)"></button>
-      <button id="redo" data-icon="redo" title="Redo (Ctrl+Y)"></button>
-      <button id="fit" data-icon="fit_screen" title="Fit views (0)"></button>
+      <button id="mouse" data-icon="mouse" data-i18n-title="mouseMode"></button>
+      <button id="language" data-icon="translate" data-i18n-title="language"></button>
+      <button id="delete" data-icon="delete" data-i18n-title="delete"></button>
+      <button id="undo" data-icon="undo" data-i18n-title="undo"></button>
+      <button id="redo" data-icon="redo" data-i18n-title="redo"></button>
+      <button id="fit" data-icon="fit_screen" data-i18n-title="fit"></button>
     </nav>
     <main>
       <section id="source-section">
         <header>
-          <button id="open" data-icon="add_photo_alternate" title="Add images (Q)"></button>
-          <button id="rectangle" data-icon="crop_square" title="Add rectangle (S)"></button>
-          <button id="draw" data-icon="polyline" title="Draw 4 corners (A)"></button>
+          <button id="open" data-icon="add_photo_alternate" data-i18n-title="open"></button>
+          <button id="rectangle" data-icon="crop_square" data-i18n-title="rectangle"></button>
+          <button id="draw" data-icon="polyline" data-i18n-title="draw"></button>
         </header>
         <div class="stage">
           <canvas id="source"></canvas>
-          <p id="hint">Add images with the first button, or drop them here</p>
+          <p id="hint" data-i18n="hint"></p>
         </div>
         <footer>
           <fieldset id="selection-panel" disabled>
-            <label>Outputs <input id="count" type="text" autocomplete="off" /></label>
-            <label>Texture W <input id="texture-width" type="text" autocomplete="off" /></label>
-            <label>H <input id="texture-height" type="text" autocomplete="off" /></label>
-            <button id="auto-size" data-icon="restart_alt" title="Automatic texture size"></button>
+            <label
+              ><span data-i18n="outputs"></span> <input id="count" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="textureW"></span>
+              <input id="texture-width" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="height"></span>
+              <input id="texture-height" type="text" autocomplete="off"
+            /></label>
+            <button id="auto-size" data-icon="restart_alt" data-i18n-title="autoSize"></button>
           </fieldset>
         </footer>
       </section>
       <section id="atlas-section">
         <header>
-          <label>W <input id="atlas-width" type="text" autocomplete="off" /></label>
-          <label>H <input id="atlas-height" type="text" autocomplete="off" /></label>
-          <label>Padding <input id="padding" type="text" autocomplete="off" /></label>
-          <button id="pack" data-icon="dashboard" title="Auto pack (P)"></button>
+          <label
+            ><span data-i18n="width"></span> <input id="atlas-width" type="text" autocomplete="off"
+          /></label>
+          <label
+            ><span data-i18n="height"></span>
+            <input id="atlas-height" type="text" autocomplete="off"
+          /></label>
+          <label
+            ><span data-i18n="padding"></span> <input id="padding" type="text" autocomplete="off"
+          /></label>
+          <button id="pack" data-icon="dashboard" data-i18n-title="pack"></button>
           <span class="spacer"></span>
-          <label><input id="transparent" type="checkbox" /> Transparent</label>
-          <input id="background" type="color" title="Background color" />
+          <label
+            ><input id="transparent" type="checkbox" /> <span data-i18n="transparent"></span
+          ></label>
+          <button id="background" class="swatch" data-i18n-title="background"></button>
+          <button id="format" data-i18n-title="format"></button>
+          <label id="quality-field">
+            <span data-i18n="quality"></span> <input id="quality" type="text" autocomplete="off" />
+          </label>
           <button
             id="export-textures"
             data-icon="folder_zip"
-            title="Save textures as ZIP (D)"
+            data-i18n-title="saveTextures"
           ></button>
-          <button id="export-atlas" data-icon="download" title="Save atlas as PNG (F)"></button>
+          <button id="export-atlas" data-icon="download" data-i18n-title="saveAtlas"></button>
         </header>
-        <div class="stage"><canvas id="atlas"></canvas></div>
-        <footer>
-          <fieldset id="output-panel" disabled>
-            <label>Output W <input id="output-width" type="text" autocomplete="off" /></label>
-            <label>H <input id="output-height" type="text" autocomplete="off" /></label>
-            <label>Angle <input id="output-angle" type="text" autocomplete="off" /></label>
+        <div class="stage">
+          <canvas id="atlas"></canvas>
+          <div class="zoom">
+            <span data-icon="zoom_in"></span>
+            <output id="zoom-level"></output>
             <button
-              id="distort"
-              data-icon="transform"
-              title="Distort corners (T, or Ctrl+drag)"
+              id="zoom-reset"
+              data-icon="center_focus_strong"
+              data-i18n-title="resetView"
             ></button>
-            <button id="flip-x" data-icon="flip" title="Flip horizontally"></button>
-            <button id="flip-y" data-icon="flip" class="turned" title="Flip vertically"></button>
-            <button id="copy-output" data-icon="content_copy" title="Copy image"></button>
-            <button id="save-output" data-icon="save_alt" title="Save image"></button>
-            <button id="rectify" data-icon="crop_free" title="Remove distortion"></button>
+          </div>
+        </div>
+        <footer>
+          <button id="erase" data-icon="auto_fix_normal" data-i18n-title="erase"></button>
+          <label id="brush-field">
+            <span data-i18n="brush"></span> <input id="brush" type="text" autocomplete="off" />
+          </label>
+          <fieldset id="output-panel" disabled>
+            <label
+              ><span data-i18n="outputW"></span>
+              <input id="output-width" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="height"></span>
+              <input id="output-height" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="angle"></span>
+              <input id="output-angle" type="text" autocomplete="off"
+            /></label>
+            <button id="distort" data-icon="transform" data-i18n-title="distort"></button>
+            <button id="flip-x" data-icon="flip" data-i18n-title="flipX"></button>
+            <button id="flip-y" data-icon="flip" class="turned" data-i18n-title="flipY"></button>
+            <button id="copy-output" data-icon="content_copy" data-i18n-title="copyImage"></button>
+            <button id="save-output" data-icon="save_alt" data-i18n-title="saveImage"></button>
+            <button id="rectify" data-icon="crop_free" data-i18n-title="rectify"></button>
+            <button
+              id="restore"
+              data-icon="settings_backup_restore"
+              data-i18n-title="restore"
+            ></button>
           </fieldset>
         </footer>
       </section>
     </main>
-    <ul id="menu" hidden></ul>
+    <div id="pad" hidden>
+      <div id="stick"><div id="knob"></div></div>
+      <button id="pad-click" data-i18n="click"></button>
+      <button id="pad-hold" data-i18n="hold"></button>
+      <button id="pad-menu" data-i18n="menu"></button>
+    </div>
+    <div id="cursor" hidden></div>
+    <div id="picker" class="popup" hidden>
+      <canvas class="sv" width="220" height="140"></canvas>
+      <canvas class="hue" width="220" height="18"></canvas>
+      <input type="text" maxlength="7" autocomplete="off" />
+      <div class="swatches"></div>
+    </div>
+    <ul id="menu" class="popup" hidden></ul>
     <output id="toast" hidden></output>
     <script>
       __SCRIPT__;

@@ -1,27 +1,33 @@
 // Holds the document and its undo history.
 const LIMIT = 100;
+const MERGE_MS = 700;
 
 export function createStore(initial) {
   const past = [];
   const future = [];
   const listeners = new Set();
   let doc = initial;
+  let merge = { key: null, at: 0 };
 
   const emit = () => listeners.forEach((listener) => listener());
   const snapshot = () => structuredClone(doc);
 
   // Records `before` as an undo step, unless nothing changed since it was taken.
-  const commit = (before) => {
+  // Commits with the same `key` in quick succession become a single step.
+  const commit = (before, key = null) => {
     if (JSON.stringify(before) !== JSON.stringify(doc)) {
-      past.push(before);
+      const merged = key !== null && key === merge.key && Date.now() - merge.at < MERGE_MS;
+      if (!merged) past.push(before);
       if (past.length > LIMIT) past.shift();
       future.length = 0;
+      merge = { key, at: Date.now() };
     }
     emit();
   };
 
   const travel = (from, to) => {
     if (!from.length) return;
+    merge = { key: null, at: 0 };
     to.push(doc);
     doc = from.pop();
     emit();
@@ -40,10 +46,10 @@ export function createStore(initial) {
       doc = before;
       emit();
     },
-    change(mutate) {
+    change(mutate, key) {
       const before = snapshot();
       mutate(doc);
-      commit(before);
+      commit(before, key);
     },
     undo: () => travel(past, future),
     redo: () => travel(future, past),

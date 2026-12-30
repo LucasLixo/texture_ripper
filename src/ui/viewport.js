@@ -2,7 +2,19 @@
 import { clamp, dist, lerp } from '../core/geometry.js';
 
 // Pointer hit radius, larger for fingers.
-export const hitRadius = () => (matchMedia('(pointer: coarse)').matches ? 20 : 9);
+export const hitRadius = () => {
+  const cursor = document.body.classList.contains('mouse-mode');
+  return !cursor && matchMedia('(pointer: coarse)').matches ? 20 : 9;
+};
+
+// Pointer capture fails for the synthetic pointer of the mouse mode, which does not need it.
+export function capture(element, pointerId) {
+  try {
+    element.setPointerCapture(pointerId);
+  } catch {
+    // Not an active hardware pointer.
+  }
+}
 
 export function createViewport(canvas, { draw, press, menu }) {
   const context = canvas.getContext('2d');
@@ -90,13 +102,16 @@ export function createViewport(canvas, { draw, press, menu }) {
     document.activeElement?.blur();
     const screen = position(event);
     pointers.set(event.pointerId, screen);
-    canvas.setPointerCapture(event.pointerId);
+    capture(canvas, event.pointerId);
     if (pointers.size === 2) {
       drag?.cancel?.();
       drag = null;
       pinch = gesture();
     } else if (pointers.size === 1) {
-      const pan = event.button === 1 || spaceDown;
+      // In mouse mode fingers only move the view; editing is done with the cursor.
+      const finger =
+        event.pointerType === 'touch' && document.body.classList.contains('mouse-mode');
+      const pan = event.button === 1 || spaceDown || finger;
       drag = (!pan && press(viewport.toWorld(screen), screen, event)) || panDrag(screen);
     }
     viewport.invalidate();

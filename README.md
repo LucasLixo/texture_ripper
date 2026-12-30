@@ -13,9 +13,21 @@ Build it (below) and open `dist/texture_ripper.html` in a browser.
 3. Set how many outputs each selection produces, and its texture size.
 4. In the atlas, move, resize, rotate, flip or distort each output. Corners resize (hold
    Shift for free resize); the Distort button or Ctrl+drag moves a single corner.
-5. Save the atlas as PNG, or every output as a ZIP of PNG files.
+5. Erase parts of an output with the eraser; "Restore erased areas" brings them back.
+6. Pick the image format (PNG, JPEG, WebP, TIFF or BMP) and save the atlas, or every output
+   as a ZIP. JPEG and BMP have no transparency and use the background color instead.
 
-Number fields accept arithmetic, such as `512 * 2`.
+Number fields accept arithmetic, such as `512 * 2`, and step with the mouse wheel or the arrow
+keys (Shift for steps of ten).
+
+The badge at the bottom right of the atlas shows the zoom level (100% is one atlas pixel per
+screen pixel) and resets zoom and position.
+
+The interface follows the browser language (English, Portuguese or Spanish, English otherwise)
+and can be changed with the language button.
+
+On touch screens, mouse mode adds an analog stick that moves a cursor, with Click, Hold (to drag)
+and Menu buttons. Fingers on the canvas then only pan and zoom.
 
 Formats: PNG, JPEG, WebP, GIF, BMP, ICO, AVIF, SVG, TIFF (first page) and HEIC/HEIF.
 AVIF depends on browser support.
@@ -26,6 +38,8 @@ AVIF depends on browser support.
 | S / A                | Add rectangle / draw  |
 | X or Delete          | Delete selected       |
 | T                    | Distort corners       |
+| E                    | Eraser                |
+| M                    | Mouse mode            |
 | P                    | Auto pack             |
 | F / D                | Save atlas / textures |
 | 0                    | Fit views             |
@@ -52,6 +66,10 @@ Layout: `src/core` (math and document model, no DOM), `src/io` (decoding and exp
 
 Conventions: ES2024 (ECMAScript 15) modules, lower_case file names, ASCII only, English code
 and comments, ESLint and Prettier.
+
+## License
+
+[MIT](LICENSE).
 
 ## Third party
 

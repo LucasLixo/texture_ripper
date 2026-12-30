@@ -14,6 +14,7 @@ import {
 } from '../core/geometry.js';
 import { gridLayout } from '../core/layout.js';
 import { addSelection } from '../core/model.js';
+import { t } from './i18n.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
 const STEPS = 24;
@@ -172,7 +173,7 @@ export function createSourceView(canvas, app) {
     const corners = orderQuad(ui.draft.points);
     ui.draft = null;
     if (!isConvex(corners)) {
-      app.notify('The four points must form a convex shape.');
+      app.notify(t('convex'));
       return;
     }
     store.change((doc) => {
@@ -234,7 +235,7 @@ export function createSourceView(canvas, app) {
     addRectangle() {
       app.pane = 'source';
       const image = store.doc.images.find((i) => i.id === ui.imageId) ?? store.doc.images[0];
-      if (!image) return app.notify('Add an image first.');
+      if (!image) return app.notify(t('addFirst'));
       const { width: w, height: h } = image;
       store.change((doc) => {
         const corners = [

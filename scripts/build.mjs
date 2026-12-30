@@ -10,6 +10,7 @@ const version = (name) =>
   JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version;
 
 const notices = () => `<!--
+Texture Ripper, MIT License, Copyright (c) 2026 Paulo Lucas Alves Franca
 Third party components:
 libheif-js ${version('libheif-js')} (LGPL-3.0) https://github.com/catdad-experiments/libheif-js
 utif2 ${version('utif2')} (MIT) https://github.com/photopea/UTIF.js

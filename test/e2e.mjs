@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
 const fixture = async (name) => ({
   name,
@@ -11,7 +11,10 @@ const fixture = async (name) => ({
   buffer: await readFile(resolve('test/fixtures', name)),
 });
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1400, height: 800 } });
+const context = await browser.newContext({
+  viewport: { width: 1400, height: 800 },
+  locale: 'en-US',
+});
 await context.setOffline(true);
 const page = await context.newPage();
 const errors = [];
@@ -205,9 +208,281 @@ for (const name of ['rotated.jpg', 'rotated.heic']) {
   isColor(turned.pixels[0], colors[2]);
 }
 
+// Eraser: the erased pixel becomes transparent, one undo brings it back.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+await page.click('#rectangle');
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#fit');
+const erasePane = await page.locator('#atlas').boundingBox();
+const zoomed = (Math.min(erasePane.width, erasePane.height) / 64) * 0.92;
+await page.click('#erase');
+await fill('#brush', 8);
+await page.mouse.click(
+  erasePane.x + erasePane.width / 2 - 16 * zoomed,
+  erasePane.y + erasePane.height / 2 - 16 * zoomed,
+);
+const erased = await inspect(await save('#export-atlas'), [
+  [16, 16],
+  [8, 8],
+]);
+isColor(erased.pixels[0], [0, 0, 0, 0]);
+isColor(erased.pixels[1], colors[0]);
+await page.click('#undo');
+isColor((await inspect(await save('#export-atlas'), [[16, 16]])).pixels[0], colors[0]);
+await page.click('#erase');
+
+// Every output format is written with the right signature and can be read back.
+const signatures = {
+  jpeg: 'ffd8ff',
+  webp: '52494646',
+  tiff: '4d4d002a',
+  bmp: '424d',
+  png: '89504e47',
+};
+for (const [format, signature] of Object.entries(signatures)) {
+  await page.click('#format');
+  await page.click(`#menu button >> text=${format === 'webp' ? 'WebP' : format.toUpperCase()}`);
+  const bytes = await save('#export-atlas');
+  assert.equal(bytes.subarray(0, signature.length / 2).toString('hex'), signature, format);
+  await page.setInputFiles('#files', [{ name: `out.${format}`, mimeType: '', buffer: bytes }]);
+  await page.waitForTimeout(300);
+  assert.equal(await page.isVisible('#toast'), false, format);
+  await page.click('#undo');
+}
+
+// The wheel steps number fields, and one undo reverts the whole gesture.
+await page.hover('#atlas-width');
+for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
+await page.waitForTimeout(100);
+assert.equal(await page.inputValue('#atlas-width'), '67');
+await page.click('#undo');
+assert.equal(await page.inputValue('#atlas-width'), '64');
+
+// Menus and the color picker stay inside the window, even in a small one.
+const inside = async (selector) => {
+  const box = await page.locator(selector).boundingBox();
+  const size = page.viewportSize();
+  assert.ok(box.x >= 0 && box.y >= 0, `${selector} ${JSON.stringify(box)}`);
+  assert.ok(box.x + box.width <= size.width && box.y + box.height <= size.height, selector);
+};
+for (const size of [
+  { width: 900, height: 320 },
+  { width: 360, height: 640 },
+]) {
+  await page.setViewportSize(size);
+  if (await page.isVisible('#tab-atlas')) await page.click('#tab-atlas');
+  for (const [button, popup] of [
+    ['#background', '#picker'],
+    ['#format', '#menu'],
+    ['#language', '#menu'],
+  ]) {
+    await page.click(button);
+    await inside(popup);
+    await page.keyboard.press('Escape');
+  }
+}
+await page.click('#background');
+await page.screenshot({ path: 'dist/screenshot_picker.png' });
+await page.click('#picker .swatches button >> nth=4');
+assert.equal(
+  await page.locator('#background').evaluate((b) => b.style.background),
+  'rgb(255, 0, 0)',
+);
+await page.keyboard.press('Escape');
+await page.setViewportSize({ width: 1400, height: 800 });
+
+// Language: chosen by hand here; the automatic choice is tested with a Portuguese browser.
+await page.click('#language');
+await page.click('#menu button >> text=Espa');
+assert.equal(await page.getAttribute('#pack', 'title'), 'Empaquetar (P)');
+await page.click('#language');
+await page.click('#menu button >> nth=0');
+assert.equal(await page.getAttribute('#pack', 'title'), 'Auto pack (P)');
+const brazil = await browser.newPage({ locale: 'pt-BR' });
+await brazil.goto(page.url());
+assert.equal(await brazil.getAttribute('#pack', 'title'), 'Organizar (P)');
+await brazil.close();
+
+// Mouse mode on a touch phone: the stick moves the cursor and the buttons click with it.
+const phone = await browser.newContext({ ...devices['Pixel 7'], locale: 'en-US' });
+const mobile = await phone.newPage();
+mobile.on('pageerror', (error) => errors.push(error.message));
+await mobile.goto(page.url());
+await mobile.setInputFiles('#files', [await fixture('red.png')]);
+await mobile.waitForTimeout(400);
+await mobile.tap('#mouse');
+await mobile.waitForTimeout(200);
+await mobile.tap('#fit');
+await mobile.waitForTimeout(200);
+const touch = await phone.newCDPSession(mobile);
+const finger = (type, points) =>
+  touch.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+const cursorAt = () =>
+  mobile.evaluate(() =>
+    document.querySelector('#cursor').style.translate.split(' ').map(parseFloat),
+  );
+const stickBox = await mobile.locator('#stick').boundingBox();
+const middle = { x: stickBox.x + stickBox.width / 2, y: stickBox.y + stickBox.height / 2 };
+// Tilts the stick towards the target until the cursor is close to it.
+const moveTo = async (x, y) => {
+  await finger('touchStart', [middle]);
+  for (let i = 0; i < 200; i++) {
+    const [cx, cy] = await cursorAt();
+    const distance = Math.hypot(x - cx, y - cy);
+    if (distance < 6) break;
+    const tilt = Math.min(1, Math.max(0.2, distance / 300)) * (stickBox.width / 2);
+    await finger('touchMove', [
+      { x: middle.x + ((x - cx) / distance) * tilt, y: middle.y + ((y - cy) / distance) * tilt },
+    ]);
+    await mobile.waitForTimeout(20);
+  }
+  await finger('touchEnd', []);
+};
+const centerOf = async (selector) => {
+  const box = await mobile.locator(selector).boundingBox();
+  return [box.x + box.width / 2, box.y + box.height / 2];
+};
+await moveTo(...(await centerOf('#rectangle')));
+await mobile.tap('#pad-click');
+assert.equal(await mobile.inputValue('#count'), '1');
+const before = await mobile.inputValue('#texture-width');
+const stage = await mobile.locator('#source').boundingBox();
+const cell = (Math.min(stage.width, stage.height) / 1000) * 0.92;
+const corner = [stage.x + stage.width / 2 - 250 * cell, stage.y + stage.height / 2 - 250 * cell];
+await moveTo(...corner);
+await mobile.tap('#pad-hold');
+await moveTo(corner[0] - 40, corner[1] - 40);
+await mobile.tap('#pad-hold');
+assert.ok(Number(await mobile.inputValue('#texture-width')) > Number(before));
+await mobile.screenshot({ path: 'dist/screenshot_mouse.png' });
+await phone.close();
+
+// Narrow phones, portrait and landscape, with long texts: the whole pad stays on screen and the
+// canvas keeps a usable height. One thumb stays on the stick while the other one clicks.
+for (const [width, height, share] of [
+  [360, 640, 0.4],
+  [800, 360, 0.4],
+]) {
+  const small = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'pt-BR',
+  });
+  const tiny = await small.newPage();
+  tiny.on('pageerror', (error) => errors.push(error.message));
+  await tiny.goto(page.url());
+  await tiny.setInputFiles('#files', [await fixture('red.png')]);
+  await tiny.waitForTimeout(400);
+  await tiny.tap('#mouse');
+  const check = async (stage) => {
+    for (const selector of ['#stick', '#pad-click', '#pad-hold', '#pad-menu', stage]) {
+      const box = await tiny.locator(selector).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width, `${selector} ${width}x${height}`);
+      assert.ok(box.y >= 0 && box.y + box.height <= height, `${selector} ${width}x${height}`);
+    }
+    const canvas = await tiny.locator(stage).boundingBox();
+    assert.ok(canvas.height >= height * share, `${stage} ${canvas.height} of ${height}`);
+  };
+  await check('#source');
+  assert.ok(
+    await tiny.evaluate(() => {
+      const nav = document.querySelector('nav');
+      return nav.scrollWidth <= nav.clientWidth;
+    }),
+    'top bar fits without scrolling',
+  );
+
+  // The cursor starts at (width / 2, height / 3), over the source canvas.
+  const cdp = await small.newCDPSession(tiny);
+  const thumbs = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const point = async (selector, id) => {
+    const box = await tiny.locator(selector).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, id };
+  };
+  await tiny.tap('#rectangle');
+  await tiny.tap('#undo');
+  const stickAt = await point('#stick', 0);
+  const clickAt = await point('#pad-hold', 1);
+  await thumbs('touchStart', [stickAt]);
+  await thumbs('touchStart', [stickAt, clickAt]);
+  await thumbs('touchEnd', []);
+  assert.ok(await tiny.locator('#pad-hold.active').count(), 'second finger must act');
+  await tiny.tap('#pad-hold');
+
+  await tiny.tap('#tab-atlas');
+  await tiny.tap('#erase');
+  await tiny.waitForTimeout(200);
+  await check('#atlas');
+  assert.ok(await tiny.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await tiny.screenshot({ path: `dist/screenshot_pad_${width}.png` });
+  await small.close();
+}
+
+// Zoom indicator: bottom right of the atlas; the button restores zoom and camera position.
+const level = () => page.textContent('#zoom-level');
+await page.click('#zoom-reset');
+await page.waitForTimeout(100);
+const initial = await level();
+const atlasArea = await page.locator('#atlas').boundingBox();
+const badge = await page.locator('.zoom').boundingBox();
+assert.ok(atlasArea.x + atlasArea.width - (badge.x + badge.width) < 16);
+assert.ok(atlasArea.y + atlasArea.height - (badge.y + badge.height) < 16);
+const shot = () => page.evaluate(() => document.querySelector('#atlas').toDataURL());
+const framed = await shot();
+await page.mouse.move(atlasArea.x + 100, atlasArea.y + 100);
+await page.mouse.wheel(0, -400);
+await page.mouse.down({ button: 'middle' });
+await page.mouse.move(atlasArea.x + 200, atlasArea.y + 160);
+await page.mouse.up({ button: 'middle' });
+await page.waitForTimeout(100);
+assert.notEqual(await level(), initial);
+await page.click('#zoom-reset');
+await page.waitForTimeout(100);
+assert.equal(await level(), initial);
+assert.equal(await shot(), framed, 'camera position restored');
+
+// Erasing in one drag gives the same pixels as rebuilding from the stored strokes.
+await page.click('#erase');
+await page.click('#zoom-reset');
+await page.mouse.move(atlasArea.x + atlasArea.width / 2, atlasArea.y + atlasArea.height / 2);
+const untouched = await save('#export-atlas');
+const first = await page.locator('#atlas').boundingBox();
+await page.click('#zoom-reset');
+await page.mouse.move(first.x + first.width / 2 - 100, first.y + first.height / 2 - 100);
+await page.mouse.down();
+await page.mouse.move(first.x + first.width / 2 + 40, first.y + first.height / 2 + 40, {
+  steps: 8,
+});
+await page.mouse.up();
+const dragged = await save('#export-atlas');
+await page.click('#undo');
+assert.ok(untouched.equals(await save('#export-atlas')), 'undo rebuilds the texture');
+await page.click('#redo');
+const spot = [[Math.round(32), Math.round(32)]];
+assert.deepEqual(
+  (await inspect(dragged, spot)).pixels,
+  (await inspect(await save('#export-atlas'), spot)).pixels,
+);
+await page.click('#erase');
+await page.click('#zoom-reset');
+await page.waitForTimeout(100);
+await page.screenshot({ path: 'dist/screenshot_zoom.png' });
+
+// A focused field shows the limited value while it is stepped.
+await page.focus('#padding');
+await page.hover('#padding');
+await page.mouse.wheel(0, 100);
+await page.waitForTimeout(100);
+assert.equal(await page.inputValue('#padding'), '0');
+
 // Phone sized screen: one panel at a time, switched by tabs, with no horizontal overflow.
 assert.equal(await page.isVisible('#tab-atlas'), false);
 await page.setViewportSize({ width: 390, height: 780 });
+await page.click('#tab-source');
 assert.equal(await page.isVisible('#source'), true);
 assert.equal(await page.isVisible('#atlas'), false);
 await page.screenshot({ path: 'dist/screenshot_mobile_source.png' });

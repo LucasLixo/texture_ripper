@@ -1,4 +1,5 @@
 // Right panel: the atlas, where outputs are moved, resized, rotated and distorted.
+import { createStroke, toTexture } from '../core/eraser.js';
 import {
   applyMatrix,
   bounds,
@@ -23,7 +24,9 @@ import {
   translate,
 } from '../core/quad.js';
 import { snapBox } from '../core/snap.js';
+import { erasedTexture } from '../io/erase.js';
 import { drawOutput } from '../io/render.js';
+import { t } from './i18n.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
 const ROTATE_OFFSET = 26;
@@ -92,6 +95,8 @@ export function createAtlasView(canvas, app) {
   // True while outputs are being edited: the cheap preview is used then.
   let live = false;
   let marquee = null;
+  // Pointer position, to outline the eraser brush.
+  let hover = null;
 
   const selected = () => allOutputs(store.doc).filter((item) => ui.outputIds.has(item.output.id));
 
@@ -114,6 +119,7 @@ export function createAtlasView(canvas, app) {
   };
 
   function draw(context, viewport) {
+    app.showZoom(viewport.scale);
     const { atlas } = store.doc;
     viewport.useWorld();
     if (atlas.transparent) {
@@ -123,12 +129,23 @@ export function createAtlasView(canvas, app) {
     }
     context.fillRect(0, 0, atlas.width, atlas.height);
     for (const { selection, output } of allOutputs(store.doc)) {
-      const texture = textures.get(selection, { stale: app.dragging });
+      const texture = erasedTexture(textures.get(selection, { stale: app.dragging }), output);
       if (live && !isParallelogram(output.quad)) drawMesh(context, texture, output.quad);
       else drawOutput(context, texture, output.quad);
     }
     viewport.useScreen();
-    const items = selected();
+    if (ui.erase && hover) {
+      const p = viewport.toScreen(hover);
+      context.beginPath();
+      context.arc(p.x, p.y, (ui.brush / 2) * viewport.scale, 0, Math.PI * 2);
+      context.lineWidth = 3;
+      context.strokeStyle = '#000';
+      context.stroke();
+      context.lineWidth = 1;
+      context.strokeStyle = '#fff';
+      context.stroke();
+    }
+    const items = ui.erase ? [] : selected();
     context.lineWidth = 1;
     context.strokeStyle = '#3bbdff';
     for (const { output } of items) {
@@ -285,6 +302,35 @@ export function createAtlasView(canvas, app) {
     };
   }
 
+  // Strokes are replaced, never mutated, so that cached textures notice the change.
+  function eraseDrag(id, world) {
+    const before = store.snapshot();
+    const start = findOutput(store.doc, id).output;
+    const stroke = createStroke(start.quad, world, ui.brush);
+    const previous = start.strokes ?? [];
+    const apply = () => {
+      findOutput(store.doc, id).output.strokes = [...previous, { ...stroke }];
+      view.invalidate();
+    };
+    apply();
+    return {
+      move(next) {
+        hover = next;
+        live = true;
+        stroke.points = [...stroke.points, toTexture(start.quad, next)];
+        apply();
+      },
+      up() {
+        live = false;
+        store.commit(before);
+      },
+      cancel() {
+        live = false;
+        store.restore(before);
+      },
+    };
+  }
+
   const outputAt = (world) =>
     allOutputs(store.doc)
       .reverse()
@@ -292,6 +338,15 @@ export function createAtlasView(canvas, app) {
 
   function press(world, screen, event) {
     app.pane = 'atlas';
+    if (ui.erase) {
+      hover = world;
+      const target = outputAt(world);
+      if (!target) return null;
+      ui.outputIds = new Set([target.output.id]);
+      ui.selectionId = target.selection.id;
+      app.refresh();
+      return eraseDrag(target.output.id, world);
+    }
     const items = selected();
     if (items.length) {
       const frame = frameOf(items);
@@ -326,15 +381,26 @@ export function createAtlasView(canvas, app) {
     if (!ui.outputIds.has(hit.output.id)) ui.outputIds = new Set([hit.output.id]);
     app.refresh();
     app.showMenu(event.clientX, event.clientY, [
-      ['content_copy', 'Copy image', () => app.copyOutput(hit)],
-      ['download', 'Save image', () => app.saveOutput(hit)],
-      ['flip', 'Flip horizontally', () => api.apply(flipX)],
-      ['flip', 'Flip vertically', () => api.apply(flipY)],
-      ['crop_free', 'Remove distortion', () => api.apply(rectify)],
+      ['content_copy', t('copyImage'), () => app.copyOutput(hit)],
+      ['download', t('saveImage'), () => app.saveOutput(hit)],
+      ['flip', t('flipX'), () => api.apply(flipX)],
+      ['flip', t('flipY'), () => api.apply(flipY)],
+      ['crop_free', t('rectify'), () => api.apply(rectify)],
     ]);
   }
 
   const view = createViewport(canvas, { draw, press, menu });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (!ui.erase) return;
+    const rect = canvas.getBoundingClientRect();
+    hover = view.toWorld({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+    view.invalidate();
+  });
+  canvas.addEventListener('pointerleave', () => {
+    hover = null;
+    view.invalidate();
+  });
 
   const api = {
     invalidate: view.invalidate,

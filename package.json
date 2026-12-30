@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Extract perspective-corrected textures from photos and pack them into an atlas",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -18,8 +18,24 @@ import save_alt from '@material-design-icons/svg/filled/save_alt.svg';
 import transform from '@material-design-icons/svg/filled/transform.svg';
 import undo from '@material-design-icons/svg/filled/undo.svg';
 
+import auto_fix_normal from '@material-design-icons/svg/filled/auto_fix_normal.svg';
+import mouse from '@material-design-icons/svg/filled/mouse.svg';
+import near_me from '@material-design-icons/svg/filled/near_me.svg';
+import settings_backup_restore from '@material-design-icons/svg/filled/settings_backup_restore.svg';
+import translate from '@material-design-icons/svg/filled/translate.svg';
+
+import center_focus_strong from '@material-design-icons/svg/filled/center_focus_strong.svg';
+import zoom_in from '@material-design-icons/svg/filled/zoom_in.svg';
+
 export const icons = {
   add_photo_alternate,
+  center_focus_strong,
+  zoom_in,
+  auto_fix_normal,
+  mouse,
+  near_me,
+  settings_backup_restore,
+  translate,
   content_copy,
   crop_free,
   crop_square,

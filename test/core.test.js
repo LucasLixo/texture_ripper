@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { hexToHsv, hsvToHex } from '../src/core/color.js';
+import { createStroke } from '../src/core/eraser.js';
 import { evaluate } from '../src/core/expression.js';
+import { encodeBmp } from '../src/io/bmp.js';
+import { detectLanguage, messages } from '../src/ui/i18n.js';
 import {
   applyMatrix,
   bounds,
@@ -161,4 +165,42 @@ test('number fields evaluate arithmetic only', () => {
   for (const bad of ['', '2 *', '1 / 0', 'alert(1)', '(1', '1 2']) {
     assert.ok(Number.isNaN(evaluate(bad)), bad);
   }
+});
+
+test('language is detected, English being the default', () => {
+  assert.equal(detectLanguage(['pt-BR', 'en']), 'pt');
+  assert.equal(detectLanguage(['de-DE', 'es-AR']), 'es');
+  assert.equal(detectLanguage(['ja']), 'en');
+  assert.equal(detectLanguage(), 'en');
+  for (const texts of Object.values(messages)) {
+    assert.deepEqual(Object.keys(texts), Object.keys(messages.en));
+  }
+});
+
+test('colors survive the round trip', () => {
+  for (const hex of ['#000000', '#ffffff', '#e0e0e0', '#1a73e8', '#ff8800']) {
+    assert.equal(hsvToHex(hexToHsv(hex)), hex);
+  }
+  assert.equal(hexToHsv('red'), null);
+});
+
+test('eraser strokes are stored in texture coordinates', () => {
+  const stroke = createStroke(rectQuad(10, 10, 100, 50), { x: 60, y: 35 }, 10);
+  assert.deepEqual([stroke.ru, stroke.rv], [0.05, 0.1]);
+  assert.ok(Math.abs(stroke.points[0].u - 0.5) < 1e-9);
+  assert.ok(Math.abs(stroke.points[0].v - 0.5) < 1e-9);
+});
+
+test('BMP rows are bottom up, BGR and padded', () => {
+  const data = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
+  const bytes = encodeBmp({ data, width: 1, height: 2 });
+  assert.equal(bytes.length, 62);
+  assert.deepEqual([...bytes.subarray(54)], [255, 0, 0, 0, 0, 0, 255, 0]);
+});
+
+test('quick steps of one field are a single undo step', () => {
+  const store = createStore(createDocument());
+  for (const width of [2, 3, 4]) store.change((doc) => (doc.atlas.width = width), 'width');
+  store.undo();
+  assert.equal(store.doc.atlas.width, 1024);
 });

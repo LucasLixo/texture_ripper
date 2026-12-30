@@ -14,10 +14,15 @@ import {
 import { pack } from './core/pack.js';
 import { angleOf, center, flipX, flipY, rectify, rotate, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
+import { FORMATS, encode } from './io/encode.js';
 import { createCanvas, decodeFile } from './io/decode.js';
-import { download, downloadOutputs, renderAtlas, renderOutput, toPng } from './io/render.js';
+import { download, downloadOutputs, renderAtlas, renderOutput } from './io/render.js';
 import { createTextures } from './io/textures.js';
 import { createAtlasView } from './ui/atlas_view.js';
+import { createColorPicker } from './ui/color_picker.js';
+import { LANGUAGES, setLanguage, t } from './ui/i18n.js';
+import { hidePopups, showPopup } from './ui/popup.js';
+import { createVirtualMouse } from './ui/virtual_mouse.js';
 import { icons } from './ui/icons.js';
 import { createSourceView } from './ui/source_view.js';
 
@@ -34,6 +39,24 @@ function checkerboardTile() {
   return tile;
 }
 
+// Preferences survive a reload when the browser allows storage.
+const prefs = {
+  get(key, fallback) {
+    try {
+      return localStorage.getItem(`texture_ripper.${key}`) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(`texture_ripper.${key}`, value);
+    } catch {
+      // Storage is blocked; the choice lasts until the page is closed.
+    }
+  },
+};
+
 const store = createStore(createDocument());
 const ui = {
   imageId: null,
@@ -42,7 +65,13 @@ const ui = {
   drawing: false,
   draft: null,
   distort: false,
+  erase: false,
+  brush: 32,
+  format: 'png',
+  quality: 92,
+  language: prefs.get('language', 'auto'),
 };
+if (prefs.get('format') in FORMATS) ui.format = prefs.get('format');
 const app = {
   store,
   ui,
@@ -71,16 +100,18 @@ const guard =
       await action(...args);
     } catch (error) {
       console.error(error);
-      app.notify(`Operation failed: ${error.message}`);
+      app.notify(t('failed', { reason: t(error.message) }));
     }
   };
 
 const sourceView = createSourceView($('source'), app);
 const atlasView = createAtlasView($('atlas'), app);
 
-// Writes a value into an input, unless the user is typing in it.
+// Writes a value into an input, unless the user is typing in it. While a field is being
+// stepped it is written anyway, so that it shows the value after limits are applied.
+let stepping = null;
 const show = (id, value) => {
-  if (document.activeElement !== $(id)) $(id).value = value;
+  if (document.activeElement !== $(id) || stepping === id) $(id).value = value;
 };
 
 // Undo, redo or a lower output count can remove what was selected.
@@ -115,7 +146,13 @@ app.refresh = () => {
   show('atlas-width', doc.atlas.width);
   show('atlas-height', doc.atlas.height);
   show('padding', doc.atlas.padding);
-  show('background', doc.atlas.background);
+  $('background').style.background = doc.atlas.background;
+  $('format').textContent = FORMATS[ui.format].label;
+  $('quality-field').hidden = !FORMATS[ui.format].lossy;
+  show('quality', ui.quality);
+  $('erase').classList.toggle('active', ui.erase);
+  $('brush-field').hidden = !ui.erase;
+  show('brush', ui.brush);
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
   $('distort').classList.toggle('active', ui.distort);
@@ -124,38 +161,92 @@ app.refresh = () => {
 };
 store.subscribe(app.refresh);
 
+// 100% means one atlas pixel per screen (CSS) pixel.
+app.showZoom = (scale) => {
+  $('zoom-level').textContent = `${Math.round(scale * 100)}%`;
+};
+
 app.showMenu = (x, y, entries) => {
   const menu = $('menu');
   menu.replaceChildren(
-    ...entries.map(([icon, label, action]) => {
+    ...entries.map(([icon, label, action, active]) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
-      button.innerHTML = icons[icon];
+      if (icon) button.innerHTML = icons[icon];
       button.append(label);
+      button.classList.toggle('active', Boolean(active));
       button.addEventListener('click', () => {
-        menu.hidden = true;
+        hidePopups();
         guard(action)();
       });
       item.append(button);
       return item;
     }),
   );
-  menu.hidden = false;
-  menu.style.left = `${Math.min(x, innerWidth - menu.offsetWidth)}px`;
-  menu.style.top = `${Math.min(y, innerHeight - menu.offsetHeight)}px`;
+  showPopup(menu, x, y);
 };
-window.addEventListener('pointerdown', (event) => {
-  if (!$('menu').contains(event.target)) $('menu').hidden = true;
+
+// A list of choices opened next to the button that owns it (never a native dropdown).
+function showChoices(anchor, choices, current, choose) {
+  const box = $(anchor).getBoundingClientRect();
+  app.showMenu(
+    box.left,
+    box.bottom + 4,
+    Object.entries(choices).map(([key, label]) => [
+      null,
+      label,
+      () => choose(key),
+      key === current,
+    ]),
+  );
+}
+
+const chooseLanguage = (choice) => {
+  ui.language = choice;
+  prefs.set('language', choice);
+  setLanguage(choice);
+  app.refresh();
+};
+
+const colorPicker = createColorPicker($('picker'), () => {
+  const before = store.snapshot();
+  return {
+    preview(hex) {
+      store.doc.atlas.background = hex;
+      app.refresh();
+    },
+    end: () => store.commit(before),
+  };
 });
 
+const mouse = createVirtualMouse({
+  pad: $('pad'),
+  stick: $('stick'),
+  knob: $('knob'),
+  cursor: $('cursor'),
+  click: $('pad-click'),
+  hold: $('pad-hold'),
+  menu: $('pad-menu'),
+});
+$('cursor').innerHTML = icons.near_me;
+
+const exportOptions = () => ({
+  format: ui.format,
+  quality: ui.quality,
+  background: store.doc.atlas.background,
+});
+
+// The clipboard only takes PNG, whatever the chosen file format is.
 app.copyOutput = async ({ selection, output }) => {
-  const blob = await toPng(renderOutput(selection, output, app.textures));
+  const canvas = renderOutput(selection, output, app.textures);
+  const blob = await encode(canvas, 'png', exportOptions());
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-  app.notify('Copied to the clipboard.');
+  app.notify(t('copied'));
 };
 app.saveOutput = async ({ selection, output }) => {
-  const blob = await toPng(renderOutput(selection, output, app.textures));
-  download(blob, `texture-${output.id}.png`);
+  const canvas = renderOutput(selection, output, app.textures);
+  const blob = await encode(canvas, ui.format, exportOptions());
+  download(blob, `texture-${output.id}.${FORMATS[ui.format].extension}`);
 };
 
 // Files are decoded one by one so that a broken one does not stop the others.
@@ -172,10 +263,10 @@ async function loadFiles(files) {
       sourceView.fit();
     } catch (error) {
       console.error(error);
-      failed.push(`${file.name}: ${error.message ?? 'cannot be decoded'}`);
+      failed.push(`${file.name}: ${t(error.message || 'errorDecode')}`);
     }
   }
-  if (failed.length) app.notify(`Could not load:\n${failed.join('\n')}`);
+  if (failed.length) app.notify(t('loadFailed', { files: failed.join('\n') }));
 }
 
 function removeSelected() {
@@ -205,7 +296,7 @@ function autoPack() {
     const items = allOutputs(doc);
     const boxes = items.map((item) => bounds(item.output.quad));
     const spots = pack(boxes, doc.atlas, doc.atlas.padding);
-    if (!spots) return app.notify('The outputs do not fit. Lower the padding.');
+    if (!spots) return app.notify(t('noFit'));
     items.forEach(({ output }, i) => {
       const box = boxes[i];
       const factor = spots[i].w / box.w;
@@ -229,6 +320,9 @@ function showTab(name) {
 
 const toggle = (key) => () => {
   ui[key] = !ui[key];
+  // The two atlas tools exclude each other.
+  if (ui[key] && key === 'erase') ui.distort = false;
+  if (ui[key] && key === 'distort') ui.erase = false;
   ui.draft = null;
   app.refresh();
 };
@@ -254,52 +348,102 @@ const actions = {
   'tab-atlas': () => showTab('atlas'),
   'copy-output': async () => {
     const item = singleOutput();
-    if (!item) return app.notify('Select a single output first.');
+    if (!item) return app.notify(t('selectOne'));
     await app.copyOutput(item);
   },
   'save-output': async () => {
     const item = singleOutput();
-    if (!item) return app.notify('Select a single output first.');
+    if (!item) return app.notify(t('selectOne'));
     await app.saveOutput(item);
   },
   'export-atlas': async () => {
-    download(await toPng(renderAtlas(store.doc, app.textures)), 'atlas.png');
+    const canvas = renderAtlas(store.doc, app.textures);
+    const blob = await encode(canvas, ui.format, exportOptions());
+    download(blob, `atlas.${FORMATS[ui.format].extension}`);
   },
   'export-textures': async () => {
-    if (!allOutputs(store.doc).length) return app.notify('There are no outputs to save.');
-    await downloadOutputs(store.doc, app.textures);
+    if (!allOutputs(store.doc).length) return app.notify(t('noOutputs'));
+    await downloadOutputs(store.doc, app.textures, exportOptions());
+  },
+  'zoom-reset': () => atlasView.fit(),
+  erase: toggle('erase'),
+  restore: () =>
+    store.change((doc) => {
+      for (const id of ui.outputIds) delete findOutput(doc, id).output.strokes;
+    }),
+  mouse: () => $('mouse').classList.toggle('active', mouse.toggle()),
+  language: () =>
+    showChoices('language', { auto: t('auto'), ...LANGUAGES }, ui.language, chooseLanguage),
+  format: () => {
+    const labels = Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.label]));
+    showChoices('format', labels, ui.format, (format) => {
+      ui.format = format;
+      prefs.set('format', format);
+      app.refresh();
+    });
+  },
+  background: () => {
+    const box = $('background').getBoundingClientRect();
+    colorPicker.open(store.doc.atlas.background, box.left, box.bottom + 4);
   },
 };
 
 for (const button of document.querySelectorAll('button[data-icon]')) {
   button.insertAdjacentHTML('afterbegin', icons[button.dataset.icon]);
-  button.addEventListener('click', guard(actions[button.id]));
+}
+for (const element of document.querySelectorAll('span[data-icon]')) {
+  element.innerHTML = icons[element.dataset.icon];
+}
+for (const [id, action] of Object.entries(actions)) {
+  $(id)?.addEventListener('click', guard(action));
 }
 
-// Number fields accept arithmetic; arrow keys step the value by one (ten with Shift).
+// Number fields accept arithmetic. Arrow keys and the mouse wheel step by one (ten with Shift).
 const onNumber = (id, apply) => {
   const input = $(id);
   const commit = () => {
     if (input.value.trim() !== '') {
       const value = evaluate(input.value);
-      if (Number.isNaN(value)) app.notify(`Invalid expression: ${input.value}`);
+      if (Number.isNaN(value)) app.notify(t('badExpression', { value: input.value }));
       else store.change((doc) => apply(doc, value));
     }
     input.blur();
     app.refresh();
   };
+  const step = (direction, big) => {
+    const value = evaluate(input.value);
+    if (Number.isNaN(value) || input.matches(':disabled')) return;
+    input.value = value + direction * (big ? 10 : 1);
+    stepping = id;
+    store.change((doc) => apply(doc, Number(input.value)), id);
+    app.refresh();
+    stepping = null;
+  };
+  let scrolled = 0;
   input.addEventListener('change', commit);
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') input.blur();
     const direction = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-    const value = evaluate(input.value);
-    if (!direction || Number.isNaN(value)) return;
+    if (!direction) return;
     event.preventDefault();
-    input.value = value + direction * (event.shiftKey ? 10 : 1);
-    store.change((doc) => apply(doc, Number(input.value)));
+    step(direction, event.shiftKey);
   });
+  input.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      // Shift turns a vertical wheel into a horizontal one in most browsers.
+      scrolled += event.deltaY || event.deltaX;
+      if (Math.abs(scrolled) < 40) return;
+      step(scrolled < 0 ? 1 : -1, event.shiftKey);
+      scrolled = 0;
+    },
+    { passive: false },
+  );
 };
 
+onNumber('quality', (_, value) => (ui.quality = clamp(Math.round(value), 1, 100)));
+onNumber('brush', (_, value) => (ui.brush = clamp(Math.round(value), 1, 1024)));
 onNumber('count', (doc, value) => setOutputCount(doc, currentSelection(), value));
 for (const [id, key] of [
   ['texture-width', 'w'],
@@ -342,10 +486,6 @@ for (const [id, key, min, max] of [
 $('transparent').addEventListener('change', (event) => {
   store.change((doc) => (doc.atlas.transparent = event.target.checked));
 });
-$('background').addEventListener('change', (event) => {
-  store.change((doc) => (doc.atlas.background = event.target.value));
-});
-
 $('files').addEventListener('change', async (event) => {
   await loadFiles([...event.target.files]);
   event.target.value = '';
@@ -365,6 +505,8 @@ const shortcuts = {
   Delete: 'delete',
   KeyP: 'pack',
   KeyT: 'distort',
+  KeyE: 'erase',
+  KeyM: 'mouse',
   KeyD: 'export-textures',
   KeyF: 'export-atlas',
   Digit0: 'fit',
@@ -382,7 +524,7 @@ window.addEventListener('keydown', (event) => {
     ui.selectionId = null;
     ui.imageId = null;
     ui.outputIds = new Set();
-    $('menu').hidden = true;
+    hidePopups();
     app.refresh();
   } else if (shortcuts[event.code]) {
     event.preventDefault();
@@ -390,5 +532,6 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+setLanguage(ui.language);
 app.refresh();
 requestAnimationFrame(() => atlasView.fit());

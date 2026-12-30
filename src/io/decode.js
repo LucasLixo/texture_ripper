@@ -35,12 +35,10 @@ async function decodeNative(blob) {
 // libheif applies the rotation and mirror boxes of the container by itself.
 async function decodeHeic(bytes) {
   const [image] = new libheif.HeifDecoder().decode(bytes);
-  if (!image) throw new Error('no image found in the HEIC container');
+  if (!image) throw new Error('errorHeic');
   const pixels = new ImageData(image.get_width(), image.get_height());
   await new Promise((resolve, reject) => {
-    image.display(pixels, (result) =>
-      result ? resolve() : reject(new Error('HEIC decoding failed')),
-    );
+    image.display(pixels, (result) => (result ? resolve() : reject(new Error('errorHeic'))));
   });
   image.free?.();
   return canvasFromSource(canvasFromPixels(pixels), pixels.width, pixels.height);
@@ -96,7 +94,7 @@ async function decodeSvg(bytes) {
 export async function decodeFile(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniff(bytes);
-  if (!type) throw new Error('unsupported file type');
+  if (!type) throw new Error('errorType');
   if (type === 'svg') return decodeSvg(bytes);
   if (type === 'tiff') return decodeTiff(bytes);
   const blob = new Blob([bytes], { type: `image/${type}` });

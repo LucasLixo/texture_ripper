@@ -4,6 +4,8 @@ import { allOutputs } from '../core/model.js';
 import { isParallelogram, translate } from '../core/quad.js';
 import { warpToQuad } from '../core/warp.js';
 import { canvasFromPixels, createCanvas } from './decode.js';
+import { FORMATS, encode } from './encode.js';
+import { erasedTexture } from './erase.js';
 import { zip } from './zip.js';
 
 // Warped canvases by quad. A quad is replaced, never mutated, when an output changes.
@@ -49,7 +51,7 @@ export function renderAtlas(doc, textures) {
     context.fillRect(0, 0, width, height);
   }
   for (const { selection, output } of allOutputs(doc)) {
-    drawOutput(context, textures.get(selection), output.quad);
+    drawOutput(context, erasedTexture(textures.get(selection), output), output.quad);
   }
   return canvas;
 }
@@ -59,19 +61,11 @@ export function renderOutput(selection, output, textures) {
   const canvas = createCanvas(Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h)));
   drawOutput(
     canvas.getContext('2d'),
-    textures.get(selection),
+    erasedTexture(textures.get(selection), output),
     translate(output.quad, -box.x, -box.y),
   );
   return canvas;
 }
-
-export const toPng = (canvas) =>
-  new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('the canvas is too large to export'))),
-      'image/png',
-    );
-  });
 
 export function download(blob, name) {
   const link = document.createElement('a');
@@ -81,13 +75,16 @@ export function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
-export async function downloadOutputs(doc, textures) {
+// `options` is { format, quality, background }.
+export async function downloadOutputs(doc, textures, options) {
+  const { extension } = FORMATS[options.format];
   const files = [];
   for (const [index, selection] of doc.selections.entries()) {
     for (const [copy, output] of selection.outputs.entries()) {
-      const blob = await toPng(renderOutput(selection, output, textures));
+      const canvas = renderOutput(selection, output, textures);
+      const blob = await encode(canvas, options.format, options);
       files.push({
-        name: `texture-${index + 1}-${copy + 1}.png`,
+        name: `texture-${index + 1}-${copy + 1}.${extension}`,
         bytes: new Uint8Array(await blob.arrayBuffer()),
       });
     }
