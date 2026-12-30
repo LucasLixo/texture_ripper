@@ -15,6 +15,19 @@ export function bounds(points) {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
+// Axis aligned quad spanning two opposite points, or null when it has no area.
+export function rectFrom(a, b) {
+  const [left, right] = a.x < b.x ? [a.x, b.x] : [b.x, a.x];
+  const [top, bottom] = a.y < b.y ? [a.y, b.y] : [b.y, a.y];
+  if (right - left < 1 || bottom - top < 1) return null;
+  return [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ];
+}
+
 export function isConvex(quad) {
   let sign = 0;
   for (let i = 0; i < 4; i++) {

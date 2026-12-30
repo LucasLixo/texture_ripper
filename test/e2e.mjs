@@ -655,6 +655,62 @@ await page.click('#paint');
   await small.close();
 }
 
+// Straight rectangle: dragged, stays rectangular when edited, and the tools turn off by themselves.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+const active = (id) => page.locator(id).evaluate((b) => b.classList.contains('active'));
+const area = await page.locator('#source').boundingBox();
+const unit = (Math.min(area.width, area.height) / 1000) * 0.92;
+// Position of an image pixel (the image is 64 x 64 in a 1000 unit cell).
+const pixel = (x, y) => [
+  area.x + area.width / 2 + (x - 32) * (1000 / 64) * unit,
+  area.y + area.height / 2 + (y - 32) * (1000 / 64) * unit,
+];
+const drag = async (from, to) => {
+  await page.mouse.move(...pixel(...from));
+  await page.mouse.down();
+  await page.mouse.move(...pixel(...to), { steps: 4 });
+  await page.mouse.up();
+};
+const size = async () =>
+  [await page.inputValue('#texture-width'), await page.inputValue('#texture-height')].map(Number);
+const about = async (w, h) => {
+  const [gw, gh] = await size();
+  assert.ok(Math.abs(gw - w) <= 1 && Math.abs(gh - h) <= 1, `${gw}x${gh} != ${w}x${h}`);
+};
+await page.click('#straight');
+assert.equal(await active('#straight'), true);
+await drag([8, 8], [40, 24]);
+assert.equal(await active('#straight'), false);
+await about(32, 16);
+await drag([40, 24], [56, 48]); // a corner keeps the shape rectangular
+await about(48, 40);
+await drag([32, 8], [32, 16]); // the top handle moves that side
+await about(48, 32);
+
+// Draw mode turns off after the fourth point, and the two tools exclude each other.
+await page.click('#draw');
+await page.click('#straight');
+assert.equal(await active('#draw'), false);
+await page.click('#draw');
+assert.equal(await active('#straight'), false);
+await page.keyboard.press('Escape');
+await page.click('#draw');
+for (const point of [
+  [2, 50],
+  [20, 52],
+  [20, 62],
+  [2, 60],
+]) {
+  await page.mouse.click(...pixel(...point));
+}
+assert.equal(await active('#draw'), false);
+assert.equal(await page.inputValue('#count'), '1');
+await page.click('#draw');
+await page.click('#rectangle');
+assert.equal(await active('#draw'), false);
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

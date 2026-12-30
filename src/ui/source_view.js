@@ -9,6 +9,7 @@ import {
   mul,
   orderQuad,
   pointInPolygon,
+  rectFrom,
   sub,
   surfaceMapper,
 } from '../core/geometry.js';
@@ -104,6 +105,16 @@ export function createSourceView(canvas, app) {
         drawHandle(context, screen(edgeHandle(selection, edge)), '#ffee00', true),
       );
     }
+    if (ui.draft?.box) {
+      const cell = cellOf(ui.draft.imageId);
+      tracePolygon(
+        context,
+        ui.draft.box.map((p) => viewport.toScreen(toGrid(cell, p))),
+      );
+      context.lineWidth = 2;
+      context.strokeStyle = '#ffee00';
+      context.stroke();
+    }
     for (const p of ui.draft?.points ?? []) {
       drawHandle(context, viewport.toScreen(toGrid(cellOf(ui.draft.imageId), p)), '#ff5555');
     }
@@ -133,6 +144,15 @@ export function createSourceView(canvas, app) {
     const image = store.doc.images.find((i) => i.id === selection.imageId);
     const near = (p) => dist(view.toScreen(toGrid(cell, p)), screen) <= hitRadius();
     const corner = selection.corners.findIndex(near);
+    if (corner >= 0 && selection.straight) {
+      // The opposite corner stays, the two neighbors follow.
+      const anchor = selection.corners[(corner + 2) % 4];
+      return edit((world) => {
+        const corners = rectFrom(anchor, clampTo(image, toImage(cell, world)));
+        if (corners) find(selection.id).corners = corners;
+        app.refresh();
+      });
+    }
     if (corner >= 0) {
       return edit((world) => {
         const target = find(selection.id);
@@ -144,6 +164,22 @@ export function createSourceView(canvas, app) {
     }
     const edge = EDGES.findIndex((_, e) => near(edgeHandle(selection, e)));
     if (edge < 0) return null;
+    if (selection.straight) {
+      // Edge handles move their side (top, right, bottom, left) instead of bending it.
+      const [first, , third] = selection.corners;
+      return edit((world) => {
+        const p = clampTo(image, toImage(cell, world));
+        const a = { ...first };
+        const b = { ...third };
+        if (edge === 0) a.y = p.y;
+        else if (edge === 1) b.x = p.x;
+        else if (edge === 2) b.y = p.y;
+        else a.x = p.x;
+        const corners = rectFrom(a, b);
+        if (corners) find(selection.id).corners = corners;
+        app.refresh();
+      });
+    }
     return edit((world) => {
       const target = find(selection.id);
       const [i, j] = EDGES[edge];
@@ -184,9 +220,41 @@ export function createSourceView(canvas, app) {
       app.notify(t('convex'));
       return;
     }
+    ui.drawing = false;
     store.change((doc) => {
       ui.selectionId = addSelection(doc, cell.id, corners).id;
+      ui.imageId = cell.id;
     });
+  }
+
+  // Straight rectangle: drag from one corner to the opposite one, inside a single image.
+  function boxDrag(world) {
+    const cell = cellAt(world);
+    if (!cell) return {};
+    const image = store.doc.images.find((i) => i.id === cell.id);
+    const start = clampTo(image, toImage(cell, world));
+    return {
+      move(next) {
+        const box = rectFrom(start, clampTo(image, toImage(cell, next)));
+        ui.draft = { imageId: cell.id, points: [], box };
+      },
+      up() {
+        const box = ui.draft?.box;
+        ui.draft = null;
+        // A click without dragging keeps the tool active.
+        if (box) {
+          ui.boxing = false;
+          store.change((doc) => {
+            ui.selectionId = addSelection(doc, cell.id, box, true).id;
+            ui.imageId = cell.id;
+          });
+        }
+        app.refresh();
+      },
+      cancel() {
+        ui.draft = null;
+      },
+    };
   }
 
   // Eyedropper: the color of the original image under the pointer.
@@ -201,6 +269,7 @@ export function createSourceView(canvas, app) {
   function press(world, screen) {
     app.pane = 'source';
     if (ui.picking) return { up: () => app.pickColor(pick(world)) };
+    if (ui.boxing) return boxDrag(world);
     if (ui.drawing) {
       return {
         up() {
@@ -227,7 +296,7 @@ export function createSourceView(canvas, app) {
 
   canvas.addEventListener('dblclick', (event) => {
     const selection = find(ui.selectionId);
-    if (!selection || ui.drawing) return;
+    if (!selection || ui.drawing || ui.boxing) return;
     const rect = canvas.getBoundingClientRect();
     const screen = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     const cell = cellOf(selection.imageId);

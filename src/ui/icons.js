@@ -32,8 +32,11 @@ import colorize from '@material-design-icons/svg/filled/colorize.svg';
 import image_search from '@material-design-icons/svg/filled/image_search.svg';
 import pan_tool from '@material-design-icons/svg/filled/pan_tool.svg';
 
+import crop_landscape from '@material-design-icons/svg/filled/crop_landscape.svg';
+
 export const icons = {
   add_photo_alternate,
+  crop_landscape,
   brush,
   colorize,
   image_search,

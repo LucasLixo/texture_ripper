@@ -63,6 +63,7 @@ const ui = {
   selectionId: null,
   outputIds: new Set(),
   drawing: false,
+  boxing: false,
   draft: null,
   distort: false,
   erase: false,
@@ -168,6 +169,7 @@ app.refresh = () => {
   show('brush', ui.brush);
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
+  $('straight').classList.toggle('active', ui.boxing);
   $('distort').classList.toggle('active', ui.distort);
   sourceView.invalidate();
   atlasView.invalidate();
@@ -371,7 +373,10 @@ const TOOLS = ['distort', 'erase', 'paint'];
 const toggle = (key) => () => {
   ui[key] = !ui[key];
   ui.picking = null;
-  if (key === 'drawing') ui.pan.source = false;
+  if (key === 'drawing' || key === 'boxing') {
+    ui.pan.source = false;
+    if (ui[key]) ui[key === 'drawing' ? 'boxing' : 'drawing'] = false;
+  }
   if (ui[key] && TOOLS.includes(key)) {
     for (const other of TOOLS) ui[other] = other === key;
     ui.pan.atlas = false;
@@ -382,8 +387,15 @@ const toggle = (key) => () => {
 
 const actions = {
   open: () => $('files').click(),
+  straight: () => {
+    if (!store.doc.images.length) return app.notify(t('addFirst'));
+    toggle('boxing')();
+  },
   rectangle: () => {
     ui.picking = null;
+    ui.drawing = false;
+    ui.boxing = false;
+    ui.draft = null;
     sourceView.addRectangle();
   },
   draw: toggle('drawing'),
@@ -444,6 +456,7 @@ const actions = {
   'source-pan': () => {
     ui.pan.source = !ui.pan.source;
     ui.drawing = false;
+    ui.boxing = false;
     ui.draft = null;
     ui.picking = null;
     app.refresh();
@@ -583,6 +596,7 @@ const shortcuts = {
   KeyQ: 'open',
   KeyS: 'rectangle',
   KeyA: 'draw',
+  KeyR: 'straight',
   KeyX: 'delete',
   Delete: 'delete',
   KeyP: 'pack',
@@ -603,6 +617,7 @@ window.addEventListener('keydown', (event) => {
     else store.undo();
   } else if (event.code === 'Escape') {
     ui.drawing = false;
+    ui.boxing = false;
     ui.draft = null;
     ui.selectionId = null;
     ui.imageId = null;

@@ -60,11 +60,13 @@ export function setOutputCount(doc, selection, count) {
   }
 }
 
-export function addSelection(doc, imageId, corners) {
+// A straight selection stays an axis aligned rectangle when it is edited.
+export function addSelection(doc, imageId, corners, straight = false) {
   const selection = {
     id: newId(),
     imageId,
     corners,
+    straight,
     bends: corners.map(() => ({ x: 0, y: 0 })),
     size: null,
     outputs: [],

@@ -8,7 +8,8 @@ is a single HTML file that works offline, on desktop and mobile.
 Build it (below) and open `dist/texture_ripper.html` in a browser.
 
 1. Add images (button, drag and drop, or paste). They are placed in a grid that stays fixed.
-2. Select a region: add a rectangle, or draw its four corners. Drag corners to match the
+2. Select a region: drag a straight rectangle (no distortion), add a perspective rectangle, or
+   draw its four corners. Drag corners to match the
    perspective and drag the edge handles to follow curved edges (double click resets one).
 3. Set how many outputs each selection produces, and its texture size.
 4. In the atlas, move, resize, rotate, flip or distort each output. Corners resize (hold
@@ -37,6 +38,7 @@ AVIF depends on browser support.
 | Key                  | Action                |
 | -------------------- | --------------------- |
 | Q                    | Add images            |
+| R                    | Straight rectangle    |
 | S / A                | Add rectangle / draw  |
 | X or Delete          | Delete selected       |
 | T                    | Distort corners       |

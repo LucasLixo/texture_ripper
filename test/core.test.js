@@ -11,6 +11,7 @@ import {
   homography,
   invertMatrix,
   orderQuad,
+  rectFrom,
   surfaceMapper,
 } from '../src/core/geometry.js';
 import { gridLayout } from '../src/core/layout.js';
@@ -205,4 +206,9 @@ test('quick steps of one field are a single undo step', () => {
   for (const width of [2, 3, 4]) store.change((doc) => (doc.atlas.width = width), 'width');
   store.undo();
   assert.equal(store.doc.atlas.width, 1024);
+});
+
+test('a straight rectangle is built from any two opposite points', () => {
+  assert.deepEqual(rectFrom({ x: 10, y: 8 }, { x: 2, y: 4 }), rectQuad(2, 4, 8, 4));
+  assert.equal(rectFrom({ x: 1, y: 1 }, { x: 1, y: 9 }), null);
 });
