@@ -2,8 +2,11 @@
 import { textureSize } from '../core/model.js';
 import { extractTexture } from '../core/warp.js';
 import { canvasFromPixels, createCanvas } from './decode.js';
+import { createEffects } from './effects.js';
+import { paintedTexture } from './paint.js';
 
-export function createTextures() {
+export function createTextures(handlers) {
+  const effects = createEffects(handlers);
   const sources = new Map();
   const cache = new Map();
   const blanks = new Map();
@@ -38,6 +41,21 @@ export function createTextures() {
   return {
     of({ selection, output }, options) {
       return selection ? this.get(selection, options) : blankTexture(output);
+    },
+
+    // What a layer shows: its texture, then painting, then filters.
+    layer(item, doc, options) {
+      const painted = paintedTexture(this.of(item, options), item.output);
+      return effects.apply(painted, item.output, doc.shaders);
+    },
+
+    // Resolves when the shader filters of `items` are computed.
+    prepare(items, doc) {
+      const list = items.map((item) => ({
+        base: paintedTexture(this.of(item), item.output),
+        output: item.output,
+      }));
+      return effects.settle(list, doc.shaders);
     },
     addSource: (imageId, canvas) => sources.set(imageId, { canvas }),
     sourceCanvas: (imageId) => sources.get(imageId).canvas,

@@ -29,6 +29,7 @@ import { createCanvas, pixelColor } from '../io/decode.js';
 import { paintedTexture } from '../io/paint.js';
 import { drawLayer, renderAtlas } from '../io/render.js';
 import { t } from './i18n.js';
+import { createRegionsTool } from './regions_tool.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
 const ROTATE_OFFSET = 26;
@@ -133,7 +134,7 @@ export function createAtlasView(canvas, app) {
       const { id, quad, blend, opacity } = item.output;
       state.push(id, blend, opacity, ...quad.flatMap((p) => [p.x, p.y]));
       // A texture is a new object whenever its content changes.
-      state.push(paintedTexture(textures.of(item, stale), item.output));
+      state.push(textures.layer(item, store.doc, stale));
     }
     const same =
       state.length === composedState.length && state.every((v, i) => v === composedState[i]);
@@ -144,6 +145,8 @@ export function createAtlasView(canvas, app) {
     }
     return composed;
   }
+
+  const regions = createRegionsTool(app);
 
   function draw(context, viewport) {
     app.showZoom('atlas', viewport.scale);
@@ -163,7 +166,7 @@ export function createAtlasView(canvas, app) {
     } else {
       for (const item of visible) {
         const { output } = item;
-        const texture = paintedTexture(textures.of(item, stale), item.output);
+        const texture = textures.layer(item, store.doc, stale);
         // The mesh preview has overlapping triangles, so it is only used for opaque layers.
         if (live && isPlain(output) && !isParallelogram(output.quad)) {
           drawMesh(context, texture, output.quad);
@@ -171,6 +174,10 @@ export function createAtlasView(canvas, app) {
       }
     }
     viewport.useScreen();
+    if (ui.panel === 'map') {
+      regions.draw(context, viewport);
+      return;
+    }
     if (brushing() && hover) {
       const p = viewport.toScreen(hover);
       context.beginPath();
@@ -399,6 +406,7 @@ export function createAtlasView(canvas, app) {
   function press(world, screen, event) {
     app.pane = 'atlas';
     if (ui.picking) return { up: () => app.pickColor(pick(world)) };
+    if (ui.panel === 'map') return regions.press(world, screen, view);
     if (brushing()) {
       hover = world;
       if (selected().some(({ output }) => output.hidden)) {
@@ -446,6 +454,7 @@ export function createAtlasView(canvas, app) {
   function menu(world, event) {
     // A long press while painting or picking is not a request for the menu.
     if (event.pointerType === 'touch' && (brushing() || ui.picking)) return;
+    if (ui.panel === 'map') return;
     const hit = outputAt(world);
     if (!hit) return;
     if (!ui.outputIds.has(hit.output.id)) ui.outputIds = new Set([hit.output.id]);

@@ -35,6 +35,9 @@ One HTML file that works offline, on desktop and mobile.
 - **Several outputs per selection**, each moved, resized, rotated, flipped or distorted on its own.
 - **Layers:** stacking order, blend modes (including add and subtract), opacity, visibility,
   duplicates and empty layers for painting.
+- **Filters:** standard filters per layer, plus custom WGSL shaders (WebGPU) with a text editor
+  and import / export of `.wgsl` files.
+- **UV map:** name the regions of the atlas and export their metadata in several formats.
 - **Painting:** color brush and eraser, color picker with eyedropper and color codes.
 - **Export:** the atlas or every texture as PNG, JPEG, WebP, TIFF or BMP.
 - **Mobile:** tabbed layout, pinch to zoom and a mouse mode driven by an analog stick.
@@ -80,7 +83,30 @@ the Distort button or Ctrl+drag moves a single corner. Auto pack arranges the ou
   painting and erasing" removes both.
 - The color picker shows HEX, HEX8, RGB, RGBA, HSL or HSLA with a copy button.
 
-### 4. Export
+### 4. Filters and custom shaders
+
+In the layers panel, **Filter** adds a filter to the selected layer: brightness, contrast,
+saturation, hue, grayscale, sepia, invert, posterize, threshold, noise, blur, sharpen or pixelate.
+Filters apply in the order listed.
+
+**New custom shader** opens the editor with a WGSL template. Write an `effect()` function and
+press Apply; compile errors show their line and column. Shaders can be imported from and exported
+to `.wgsl` files. They need a browser with WebGPU.
+
+```wgsl
+fn effect(uv: vec2f, color: vec4f) -> vec4f {
+  return vec4f(1.0 - color.rgb, color.a);
+}
+```
+
+### 5. UV map
+
+The map button (U) switches the atlas to region editing: drag to create a region, drag it to move,
+drag its corners to resize, or create one region per output. Regions snap to the edges of the
+layers. Metadata can be exported as JSON (normalized UV), TexturePacker JSON, Sparrow / Starling
+XML, libGDX atlas, CSV or CSS sprites, and imported from JSON, XML or CSV.
+
+### 6. Export
 
 Pick the format and save the atlas, or every output as a ZIP. JPEG and BMP have no transparency
 and use the background color instead. Blend modes apply to the atlas, not to single textures.
@@ -106,6 +132,7 @@ and use the background color instead. Blend modes apply to the atlas, not to sin
 | T                    | Distort corners       |
 | B / E                | Paint brush / eraser  |
 | L                    | Layers                |
+| U                    | UV map                |
 | ] / [                | Layer up / down       |
 | P                    | Auto pack             |
 | F / D                | Save atlas / textures |
@@ -131,6 +158,8 @@ mise run e2e-setup # once: download the headless browser
 mise run e2e       # test the built file, offline
 mise run banner    # render docs/banner.png (needs the headless browser)
 ```
+
+See [CHANGELOG.md](CHANGELOG.md) for the history of changes.
 
 Layout: `src/core` (math and document model, no DOM), `src/io` (decoding and export),
 `src/ui` (views), `test`, `scripts`.

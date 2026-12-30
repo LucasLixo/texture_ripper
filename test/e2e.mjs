@@ -10,7 +10,15 @@ const fixture = async (name) => ({
   mimeType: '',
   buffer: await readFile(resolve('test/fixtures', name)),
 });
-const browser = await chromium.launch();
+// Software WebGPU, so that custom shaders can run without a graphics card.
+const browser = await chromium.launch({
+  args: [
+    '--enable-unsafe-webgpu',
+    '--enable-unsafe-swiftshader',
+    '--use-webgpu-adapter=swiftshader',
+    '--enable-features=Vulkan',
+  ],
+});
 const context = await browser.newContext({
   viewport: { width: 1400, height: 800 },
   locale: 'en-US',
@@ -939,6 +947,150 @@ await page.click('#layers');
 assert.equal(await page.inputValue('#output-width'), '32');
 await page.screenshot({ path: 'dist/screenshot_blank.png' });
 await page.click('#layers');
+
+// Standard filters and custom WGSL filters change the exported pixels of one layer.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+await page.click('#rectangle');
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+await page.click('#layers');
+await page.locator('#layers-panel li .name').nth(0).click();
+// The selected row is outlined: no blue fill behind the thumbnail.
+assert.notEqual(
+  await page
+    .locator('#layers-panel li .name.active')
+    .evaluate((b) => getComputedStyle(b).backgroundColor),
+  'rgb(26, 95, 180)',
+);
+const probe = async () => (await inspect(await save('#export-atlas'), [[8, 8]])).pixels[0];
+const addNamed = async (label) => {
+  await page.click('#add-filter');
+  await inside('#menu');
+  await page.click(`#menu button >> text="${label}"`);
+};
+await addNamed('Invert');
+isColor(await probe(), [0, 255, 255, 255]);
+await page.locator('#filters input[type="text"]').fill('25 * 2');
+await page.locator('#filters input[type="text"]').press('Enter');
+isColor(await probe(), [128, 128, 128, 255]);
+await page.click('#undo');
+await page.click('#undo');
+isColor(await probe(), [255, 0, 0, 255]);
+
+await addNamed('New custom shader');
+assert.equal(await page.isVisible('#editor'), true);
+await page.waitForSelector('#shader-status:has-text("Shader compiled.")', { timeout: 20000 });
+await inside('#editor');
+// A broken shader reports the line, and keys typed in the editor are not shortcuts.
+await page.fill('#shader-code', 'fn effect(uv: vec2f, color: vec4f) -> vec4f {\n  return oops;\n}');
+await page.press('#shader-code', 'End');
+await page.keyboard.type(' xs');
+await page.click('#shader-apply');
+await page.waitForSelector('#shader-status.error');
+assert.match(await page.textContent('#shader-status'), /^3:3 /); // the typed text is on line 3
+assert.equal(await page.locator('#layers-panel ol li').count(), 1);
+await page.fill(
+  '#shader-code',
+  'fn effect(uv: vec2f, color: vec4f) -> vec4f {\n  return vec4f(color.b, color.r, color.g, color.a);\n}',
+);
+await page.fill('#shader-name', 'Swap');
+await page.click('#shader-apply');
+await page.waitForSelector('#shader-status:has-text("Shader compiled.")');
+const exported = await save('#shader-export');
+assert.match(exported.toString(), /color\.b, color\.r/);
+await page.screenshot({ path: 'dist/screenshot_shader.png' });
+await page.setViewportSize({ width: 360, height: 640 });
+await inside('#editor');
+await inside('#shader-apply');
+assert.ok((await page.locator('#shader-code').boundingBox()).height > 300);
+await page.screenshot({ path: 'dist/screenshot_shader_phone.png' });
+await page.setViewportSize({ width: 1400, height: 800 });
+await page.click('#shader-close');
+await page.waitForTimeout(500);
+isColor(await probe(), [0, 255, 0, 255]);
+
+// An imported shader file becomes a new filter, applied after the previous one.
+await page.click('#add-filter');
+const [chooser] = await Promise.all([
+  page.waitForEvent('filechooser'),
+  page.click('#menu button >> text="Import shader file"'),
+]);
+await chooser.setFiles({
+  name: 'blue.wgsl',
+  mimeType: 'text/plain',
+  buffer: Buffer.from(
+    'fn effect(uv: vec2f, color: vec4f) -> vec4f {\n  return vec4f(0.0, 0.0, color.g, 1.0);\n}\n',
+  ),
+});
+await page.waitForSelector('#shader-status:has-text("Shader compiled.")');
+assert.equal(await page.inputValue('#shader-name'), 'blue');
+await page.click('#shader-close');
+await page.waitForTimeout(500);
+isColor(await probe(), [0, 0, 255, 255]);
+// The layer thumbnail shows the filtered result.
+const thumb = await page
+  .locator('#layers-panel li .name canvas')
+  .evaluate((c) => [...c.getContext('2d').getImageData(14, 14, 1, 1).data]);
+isColor(thumb, [0, 0, 255, 255]);
+await page.screenshot({ path: 'dist/screenshot_filters.png' });
+await page.click('#layers');
+
+// UV map: regions from layers, drawn by hand, renamed, exported in several formats, imported.
+await page.click('#map');
+await page.click('#region-auto');
+assert.equal(await page.locator('#map-panel li').count(), 1);
+await page.locator('#map-panel li button').click();
+assert.equal(await page.inputValue('#region-name'), 'red');
+assert.equal(await page.inputValue('#region-w'), '32');
+await page.fill('#region-name', 'wall');
+await page.press('#region-name', 'Enter');
+await fill('#region-x', '4 * 2');
+const paperMap = await page.locator('#atlas').boundingBox();
+const z6 = (Math.min(paperMap.width, paperMap.height) / 64) * 0.92;
+const onMap = (x, y) => [
+  paperMap.x + paperMap.width / 2 + (x - 32) * z6,
+  paperMap.y + paperMap.height / 2 + (y - 32) * z6,
+];
+await page.mouse.move(...onMap(8, 44));
+await page.mouse.down();
+await page.mouse.move(...onMap(28, 60), { steps: 4 });
+await page.mouse.up();
+assert.equal(await page.locator('#map-panel li').count(), 2);
+assert.equal(await page.inputValue('#region-w'), '20');
+await page.screenshot({ path: 'dist/screenshot_map.png' });
+const exportAs = async (label) => {
+  await page.click('#uv-format');
+  await page.click(`#menu button >> text="${label}"`);
+  return (await save('#uv-export')).toString();
+};
+const uv = JSON.parse(await exportAs('JSON (UV)'));
+assert.deepEqual(uv.regions[0].uv, { u0: 0.125, v0: 0, u1: 0.625, v1: 0.5 });
+assert.match(await exportAs('Sparrow / Starling (XML)'), /<SubTexture name="wall" x="8"/);
+assert.match(await exportAs('libGDX (.atlas)'), /wall\n {2}rotate: false\n {2}xy: 8, 0/);
+const csv = await exportAs('CSV');
+await page.click('#region-delete');
+assert.equal(await page.locator('#map-panel li').count(), 1);
+await page.setInputFiles('#uv-file', {
+  name: 'atlas.csv',
+  mimeType: 'text/csv',
+  buffer: Buffer.from(csv),
+});
+await page.waitForTimeout(200);
+assert.equal(await page.locator('#map-panel li').count(), 3);
+for (const size of [
+  { width: 360, height: 640 },
+  { width: 800, height: 360 },
+]) {
+  await page.setViewportSize(size);
+  if (await page.isVisible('#tab-atlas')) await page.click('#tab-atlas');
+  await inside('#map-panel');
+  await page.screenshot({ path: `dist/screenshot_map_${size.width}.png` });
+}
+await page.setViewportSize({ width: 1400, height: 800 });
+await page.click('#map');
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

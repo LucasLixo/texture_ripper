@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
     <title>Texture Ripper</title>
     <link rel="icon" type="image/svg+xml" href="__FAVICON__" />
     <style>
@@ -148,6 +151,45 @@
                 ></button>
               </div>
             </fieldset>
+            <div class="filters">
+              <button id="add-filter" data-icon="auto_fix_high">
+                <span data-i18n="addFilter"></span>
+              </button>
+              <ul id="filters"></ul>
+            </div>
+            <ol></ol>
+          </aside>
+          <aside id="map-panel" hidden>
+            <div class="layer-actions">
+              <button id="region-add" data-icon="add" data-i18n-title="newRegion"></button>
+              <button
+                id="region-auto"
+                data-icon="auto_awesome_mosaic"
+                data-i18n-title="autoRegions"
+              ></button>
+            </div>
+            <fieldset id="region-settings" disabled>
+              <input id="region-name" type="text" autocomplete="off" data-i18n-title="regionName" />
+              <div class="rect">
+                <label>X <input id="region-x" type="text" autocomplete="off" /></label>
+                <label>Y <input id="region-y" type="text" autocomplete="off" /></label>
+                <label
+                  ><span data-i18n="width"></span>
+                  <input id="region-w" type="text" autocomplete="off"
+                /></label>
+                <label
+                  ><span data-i18n="height"></span>
+                  <input id="region-h" type="text" autocomplete="off"
+                /></label>
+              </div>
+              <button id="region-delete" data-icon="delete" data-i18n-title="removeRegion"></button>
+            </fieldset>
+            <div class="uv-actions">
+              <button id="uv-format" data-i18n-title="uvFormat"></button>
+              <button id="uv-export" data-icon="download" data-i18n-title="exportUv"></button>
+              <button id="uv-import" data-icon="upload_file" data-i18n-title="importUv"></button>
+            </div>
+            <input id="uv-file" type="file" accept=".json,.xml,.csv" hidden />
             <ol></ol>
           </aside>
           <div class="zoom">
@@ -160,6 +202,7 @@
               data-i18n-title="resetView"
             ></button>
             <button id="layers" data-icon="layers" data-i18n-title="layers"></button>
+            <button id="map" data-icon="map" data-i18n-title="map"></button>
           </div>
         </div>
         <footer>
@@ -214,6 +257,28 @@
       <div class="formats"></div>
       <div class="swatches"></div>
       <button class="eyedropper" data-icon="colorize" data-i18n-title="eyedropper"></button>
+    </div>
+    <div id="editor" hidden>
+      <div class="editor-head">
+        <input id="shader-name" type="text" autocomplete="off" data-i18n-title="shaderName" />
+        <button id="shader-close" data-icon="close" data-i18n-title="close"></button>
+      </div>
+      <textarea
+        id="shader-code"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        autocorrect="off"
+        wrap="off"
+      ></textarea>
+      <pre id="shader-status"></pre>
+      <div class="editor-actions">
+        <button id="shader-apply" data-icon="play_arrow"><span data-i18n="apply"></span></button>
+        <button id="shader-import" data-icon="upload_file" data-i18n-title="importShader"></button>
+        <button id="shader-export" data-icon="download" data-i18n-title="exportShader"></button>
+        <button id="shader-delete" data-icon="delete" data-i18n-title="deleteShader"></button>
+      </div>
+      <input id="shader-file" type="file" accept=".wgsl,.txt" hidden />
     </div>
     <ul id="menu" class="popup" hidden></ul>
     <button id="cancel-pick" data-icon="colorize" hidden>

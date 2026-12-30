@@ -47,8 +47,23 @@ import visibility_off from '@material-design-icons/svg/filled/visibility_off.svg
 import add from '@material-design-icons/svg/filled/add.svg';
 import library_add from '@material-design-icons/svg/filled/library_add.svg';
 
+import auto_awesome_mosaic from '@material-design-icons/svg/filled/auto_awesome_mosaic.svg';
+import auto_fix_high from '@material-design-icons/svg/filled/auto_fix_high.svg';
+import close from '@material-design-icons/svg/filled/close.svg';
+import code from '@material-design-icons/svg/filled/code.svg';
+import map_icon from '@material-design-icons/svg/filled/map.svg';
+import play_arrow from '@material-design-icons/svg/filled/play_arrow.svg';
+import upload_file from '@material-design-icons/svg/filled/upload_file.svg';
+
 export const icons = {
   add_photo_alternate,
+  auto_awesome_mosaic,
+  auto_fix_high,
+  close,
+  code,
+  map: map_icon,
+  play_arrow,
+  upload_file,
   add,
   library_add,
   flip_to_back,

@@ -2,11 +2,11 @@
 import { CUSTOM_MODES, blendPixels } from '../core/blend.js';
 import { applyMatrix, bounds, clamp, homography } from '../core/geometry.js';
 import { visibleLayers } from '../core/layers.js';
+import { allOutputs } from '../core/model.js';
 import { isParallelogram, translate } from '../core/quad.js';
 import { warpToQuad } from '../core/warp.js';
 import { canvasFromPixels, createCanvas } from './decode.js';
 import { FORMATS, encode } from './encode.js';
-import { paintedTexture } from './paint.js';
 import { zip } from './zip.js';
 
 // Warped canvases by quad. A quad is replaced, never mutated, when an output changes.
@@ -74,8 +74,9 @@ function paintedArea({ quad, strokes }) {
 // Only the area under the layer is read back and mixed. The context must not be transformed.
 function drawCustomLayer(context, texture, output) {
   const { width, height } = context.canvas;
-  const box = bounds(output.size && output.strokes ? paintedArea(output) : output.quad);
-  if (output.size && !output.strokes) return;
+  const sparse = output.size && !output.filters?.length;
+  if (sparse && !output.strokes) return;
+  const box = bounds(sparse ? paintedArea(output) : output.quad);
   const left = Math.max(0, Math.floor(box.x));
   const top = Math.max(0, Math.floor(box.y));
   const w = Math.min(width, Math.ceil(box.x + box.w)) - left;
@@ -98,23 +99,19 @@ export function renderAtlas(doc, textures, canvas = createCanvas(1, 1), options 
     context.fillRect(0, 0, width, height);
   }
   for (const item of visibleLayers(doc)) {
-    const texture = paintedTexture(textures.of(item, options), item.output);
+    const texture = textures.layer(item, doc, options);
     drawLayer(context, texture, item.output);
   }
   return canvas;
 }
 
-export function renderOutput(item, textures) {
+export function renderOutput(item, textures, doc) {
   const { output } = item;
   const box = bounds(output.quad);
   const canvas = createCanvas(Math.max(1, Math.round(box.w)), Math.max(1, Math.round(box.h)));
   const context = canvas.getContext('2d');
   context.globalAlpha = output.opacity;
-  drawOutput(
-    context,
-    paintedTexture(textures.of(item), output),
-    translate(output.quad, -box.x, -box.y),
-  );
+  drawOutput(context, textures.layer(item, doc), translate(output.quad, -box.x, -box.y));
   return canvas;
 }
 
@@ -129,10 +126,14 @@ export function download(blob, name) {
 // `options` is { format, quality, background }.
 export async function downloadOutputs(doc, textures, options) {
   const { extension } = FORMATS[options.format];
+  await textures.prepare(
+    allOutputs(doc).filter((item) => item.selection),
+    doc,
+  );
   const files = [];
   for (const [index, selection] of doc.selections.entries()) {
     for (const [copy, output] of selection.outputs.entries()) {
-      const canvas = renderOutput({ selection, output }, textures);
+      const canvas = renderOutput({ selection, output }, textures, doc);
       const blob = await encode(canvas, options.format, options);
       files.push({
         name: `texture-${index + 1}-${copy + 1}.${extension}`,

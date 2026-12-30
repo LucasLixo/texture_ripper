@@ -1,6 +1,7 @@
 // Document model: images -> selections -> outputs. Everything here is plain cloneable data.
 import { bounds, clamp, naturalSize } from './geometry.js';
 import { findSpot } from './pack.js';
+import { fitRegion } from './uv.js';
 import { rectQuad } from './quad.js';
 
 export const MAX_OUTPUTS = 256;
@@ -16,6 +17,9 @@ export const createDocument = () => ({
   selections: [],
   // Empty layers to paint on. They belong to no selection.
   blank: [],
+  // Custom WGSL filters and the UV regions of the atlas.
+  shaders: [],
+  regions: [],
   atlas: { width: 1024, height: 1024, padding: 0, transparent: true, background: '#e0e0e0' },
 });
 
@@ -67,8 +71,16 @@ export function setOutputCount(doc, selection, count) {
       quad = rectQuad(spot.x, spot.y, size.w, size.h);
     }
     // New outputs go on top and look like the first one of the selection.
-    const { blend = 'source-over', opacity = 1 } = selection.outputs[0] ?? {};
-    selection.outputs.push({ id: newId(), quad, z: newId(), blend, opacity, hidden: false });
+    const { blend = 'source-over', opacity = 1, filters = [] } = selection.outputs[0] ?? {};
+    selection.outputs.push({
+      id: newId(),
+      quad,
+      z: newId(),
+      blend,
+      opacity,
+      hidden: false,
+      filters: structuredClone(filters),
+    });
   }
 }
 
@@ -152,6 +164,40 @@ export function setAtlasSize(doc, key, value) {
       points: stroke.points.map((p) => ({ u: p.u * kx, v: p.v * ky })),
     }));
   }
+}
+
+export function addFilter(doc, ids, filter) {
+  for (const { output } of allOutputs(doc)) {
+    if (!ids.has(output.id)) continue;
+    output.filters = [...(output.filters ?? []), { id: newId(), ...filter }];
+  }
+}
+
+export function addShader(doc, name, code) {
+  const shader = { id: newId(), name, code };
+  doc.shaders.push(shader);
+  return shader;
+}
+
+export function removeShader(doc, shaderId) {
+  doc.shaders = doc.shaders.filter((shader) => shader.id !== shaderId);
+  for (const { output } of allOutputs(doc)) {
+    output.filters = output.filters?.filter((filter) => filter.shader !== shaderId);
+  }
+}
+
+// Region names are unique, because most metadata formats use them as keys.
+export function uniqueName(doc, wanted, ownId) {
+  const taken = new Set(doc.regions.filter((r) => r.id !== ownId).map((r) => r.name));
+  let name = wanted;
+  for (let n = 2; taken.has(name); n++) name = `${wanted}_${n}`;
+  return name;
+}
+
+export function addRegion(doc, rect, name = `region_${doc.regions.length + 1}`) {
+  const region = { id: newId(), name: uniqueName(doc, name), ...fitRegion(rect, doc.atlas) };
+  doc.regions.push(region);
+  return region;
 }
 
 export function removeImage(doc, imageId) {

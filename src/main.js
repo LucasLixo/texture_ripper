@@ -1,9 +1,11 @@
 // Application entry point: wires the toolbar, shortcuts and file input to the two views.
-import { evaluate } from './core/expression.js';
+import { FILTERS } from './core/filters.js';
 import { bounds, clamp } from './core/geometry.js';
 import {
   MAX_TEXTURE,
   addBlankLayer,
+  addFilter,
+  addRegion,
   addImage,
   allOutputs,
   createDocument,
@@ -11,6 +13,7 @@ import {
   findOutput,
   removeImage,
   removeLayers,
+  uniqueName,
   setAtlasSize,
   setOutputCount,
   textureSize,
@@ -19,6 +22,7 @@ import { reorder } from './core/layers.js';
 import { pack } from './core/pack.js';
 import { angleOf, center, flipX, flipY, rectify, rotate, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
+import { UV_FORMATS, fitRegion, readRegions } from './core/uv.js';
 import { FORMATS, encode } from './io/encode.js';
 import { createCanvas, decodeFile } from './io/decode.js';
 import { download, downloadOutputs, renderAtlas, renderOutput } from './io/render.js';
@@ -31,6 +35,10 @@ import { hidePopups, showPopup } from './ui/popup.js';
 import { createVirtualMouse } from './ui/virtual_mouse.js';
 import { icons } from './ui/icons.js';
 import { createSourceView } from './ui/source_view.js';
+import { createFilterList } from './ui/filter_list.js';
+import { createMapPanel } from './ui/map_panel.js';
+import { bindNumber, showValue } from './ui/number_field.js';
+import { createShaderEditor } from './ui/shader_editor.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -80,7 +88,10 @@ const ui = {
   // Camera tool of each panel: dragging moves the view.
   pan: { source: false, atlas: false },
   brush: 32,
-  layers: false,
+  // Side panel of the atlas: null, 'layers' or 'map' (UV regions).
+  panel: null,
+  regionId: null,
+  uvFormat: 'json',
   format: 'png',
   quality: 92,
   language: prefs.get('language', 'auto'),
@@ -89,7 +100,14 @@ if (prefs.get('format') in FORMATS) ui.format = prefs.get('format');
 const app = {
   store,
   ui,
-  textures: createTextures(),
+  textures: createTextures({
+    // A shader finished: draw again.
+    onReady: () => app.refresh(),
+    // The open editor already shows the error.
+    onError: (error) => {
+      if ($('editor').hidden) app.notify(t('shaderFailed', { reason: t(error.message) }));
+    },
+  }),
   checkerboard: checkerboardTile(),
   pane: 'source',
   dragging: false,
@@ -121,6 +139,10 @@ const guard =
 const sourceView = createSourceView($('source'), app);
 const atlasView = createAtlasView($('atlas'), app);
 const layersPanel = createLayersPanel($('layers-panel'), app);
+const filterList = createFilterList($('filters'), app);
+const mapPanel = createMapPanel($('map-panel'), app);
+const editor = createShaderEditor($('editor'), app);
+app.editShader = (id) => editor.open(id);
 
 // Applies `change` to every selected output.
 const eachOutput = (change, key) =>
@@ -129,12 +151,7 @@ const eachOutput = (change, key) =>
   }, key);
 app.reorder = (action) => store.change((doc) => reorder(doc, ui.outputIds, action));
 
-// Writes a value into an input, unless the user is typing in it. While a field is being
-// stepped it is written anyway, so that it shows the value after limits are applied.
-let stepping = null;
-const show = (id, value) => {
-  if (document.activeElement !== $(id) || stepping === id) $(id).value = value;
-};
+const show = (id, value) => showValue($(id), value);
 
 // Undo, redo or a lower output count can remove what was selected.
 function dropStaleSelection() {
@@ -142,6 +159,7 @@ function dropStaleSelection() {
   const alive = new Set(allOutputs(doc).map((item) => item.output.id));
   ui.outputIds = new Set([...ui.outputIds].filter((id) => alive.has(id)));
   if (!currentSelection()) ui.selectionId = null;
+  if (!doc.regions.some((region) => region.id === ui.regionId)) ui.regionId = null;
   if (!doc.images.some((image) => image.id === ui.imageId)) ui.imageId = null;
   if (!doc.images.some((image) => image.id === ui.draft?.imageId)) ui.draft = null;
 }
@@ -187,7 +205,15 @@ app.refresh = () => {
   $('straight').classList.toggle('active', ui.boxing);
   $('distort').classList.toggle('active', ui.distort);
   const selected = [...ui.outputIds].map((id) => findOutput(doc, id).output);
-  $('layers').classList.toggle('active', ui.layers);
+  $('layers').classList.toggle('active', ui.panel === 'layers');
+  $('map').classList.toggle('active', ui.panel === 'map');
+  $('layers-panel').hidden = ui.panel !== 'layers';
+  $('add-filter').disabled = !selected.length;
+  const region = doc.regions.find((r) => r.id === ui.regionId);
+  $('region-settings').disabled = !region;
+  show('region-name', region?.name ?? '');
+  for (const key of ['x', 'y', 'w', 'h']) show(`region-${key}`, region?.[key] ?? '');
+  $('uv-format').textContent = UV_FORMATS[ui.uvFormat].label;
   $('layer-settings').disabled = !selected.length;
   $('layer-duplicate').disabled = !selected.length;
   $('blend').textContent = blendName(selected[0]?.blend ?? 'source-over');
@@ -195,6 +221,8 @@ app.refresh = () => {
   show('opacity', opacity);
   $('opacity-range').value = opacity === '' ? 100 : opacity;
   layersPanel.refresh();
+  filterList.refresh();
+  mapPanel.refresh();
   sourceView.invalidate();
   atlasView.invalidate();
 };
@@ -325,14 +353,16 @@ const exportOptions = () => ({
 
 // The clipboard only takes PNG, whatever the chosen file format is.
 app.copyOutput = async (item) => {
-  const canvas = renderOutput(item, app.textures);
+  await app.textures.prepare([item], store.doc);
+  const canvas = renderOutput(item, app.textures, store.doc);
   const blob = await encode(canvas, 'png', exportOptions());
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
   app.notify(t('copied'));
 };
 app.saveOutput = async (item) => {
   const { output } = item;
-  const canvas = renderOutput(item, app.textures);
+  await app.textures.prepare([item], store.doc);
+  const canvas = renderOutput(item, app.textures, store.doc);
   const blob = await encode(canvas, ui.format, exportOptions());
   download(blob, `texture-${output.id}.${FORMATS[ui.format].extension}`);
 };
@@ -358,7 +388,10 @@ async function loadFiles(files) {
 }
 
 function removeSelected() {
-  if (app.pane === 'atlas') {
+  if (app.pane === 'atlas' && ui.panel === 'map') {
+    if (!ui.regionId) return;
+    store.change((doc) => (doc.regions = doc.regions.filter((r) => r.id !== ui.regionId)));
+  } else if (app.pane === 'atlas') {
     if (!ui.outputIds.size) return;
     store.change((doc) => removeLayers(doc, ui.outputIds));
     ui.outputIds = new Set();
@@ -390,6 +423,41 @@ function autoPack() {
       }));
     });
   });
+}
+
+// The layer and UV map panels share one place; only one is open.
+function openPanel(name) {
+  ui.panel = ui.panel === name ? null : name;
+  ui.picking = null;
+  if (ui.panel === 'map') {
+    ui.distort = false;
+    ui.erase = false;
+    ui.paint = false;
+    ui.pan.atlas = false;
+    ui.outputIds = new Set();
+  }
+  app.refresh();
+}
+
+function chooseFilter() {
+  const add = (filter) => store.change((doc) => addFilter(doc, ui.outputIds, filter));
+  const custom = (shader) => add({ type: 'shader', shader: shader.id, value: 100 });
+  const create = (title, source) => {
+    const shader = editor.create(title, source);
+    custom(shader);
+    editor.open(shader.id);
+  };
+  const box = $('add-filter').getBoundingClientRect();
+  app.showMenu(box.left, box.bottom + 4, [
+    ...Object.entries(FILTERS).map(([type, filter]) => [
+      null,
+      t(`filter_${type}`),
+      () => add({ type, value: filter.value }),
+    ]),
+    ...store.doc.shaders.map((shader) => ['code', shader.name, () => custom(shader)]),
+    ['add', t('newShader'), () => create()],
+    ['upload_file', t('importShader'), () => editor.importFile(create)],
+  ]);
 }
 
 // On narrow screens only one panel is visible, picked by these tabs.
@@ -458,6 +526,7 @@ const actions = {
     await app.saveOutput(item);
   },
   'export-atlas': async () => {
+    await app.textures.prepare(allOutputs(store.doc), store.doc);
     const canvas = renderAtlas(store.doc, app.textures);
     const blob = await encode(canvas, ui.format, exportOptions());
     download(blob, `atlas.${FORMATS[ui.format].extension}`);
@@ -500,10 +569,46 @@ const actions = {
     app.refresh();
   },
   'cancel-pick': stopPicking,
-  layers: () => {
-    ui.layers = !ui.layers;
+  layers: () => openPanel('layers'),
+  map: () => openPanel('map'),
+  'add-filter': () => chooseFilter(),
+  'region-auto': () =>
+    store.change((doc) => {
+      // One region around each output of the atlas.
+      for (const { selection, output } of allOutputs(doc)) {
+        if (!selection || output.hidden) continue;
+        const image = doc.images.find((i) => i.id === selection.imageId);
+        const box = fitRegion(bounds(output.quad), doc.atlas);
+        const same = (r) => r.x === box.x && r.y === box.y && r.w === box.w && r.h === box.h;
+        if (!doc.regions.some(same)) addRegion(doc, box, image.name.replace(/\.[^.]*$/, ''));
+      }
+    }),
+  'region-add': () => {
+    store.change((doc) => {
+      const { width, height } = doc.atlas;
+      const box = { x: width / 4, y: height / 4, w: width / 2, h: height / 2 };
+      ui.regionId = addRegion(doc, box).id;
+    });
+    app.pane = 'atlas';
     app.refresh();
   },
+  'region-delete': () =>
+    store.change((doc) => (doc.regions = doc.regions.filter((r) => r.id !== ui.regionId))),
+  'uv-format': () => {
+    const labels = Object.fromEntries(Object.entries(UV_FORMATS).map(([k, f]) => [k, f.label]));
+    showChoices('uv-format', labels, ui.uvFormat, (format) => {
+      ui.uvFormat = format;
+      app.refresh();
+    });
+  },
+  'uv-export': () => {
+    const { regions, atlas } = store.doc;
+    if (!regions.length) return app.notify(t('noRegions'));
+    const format = UV_FORMATS[ui.uvFormat];
+    const image = `atlas.${FORMATS[ui.format].extension}`;
+    download(new Blob([format.write(regions, atlas, image)], { type: 'text/plain' }), format.file);
+  },
+  'uv-import': () => $('uv-file').click(),
   blend: () =>
     showChoices(
       'blend',
@@ -555,49 +660,7 @@ for (const [id, action] of Object.entries(actions)) {
   $(id)?.addEventListener('click', guard(action));
 }
 
-// Number fields accept arithmetic. Arrow keys and the mouse wheel step by one (ten with Shift).
-const onNumber = (id, apply) => {
-  const input = $(id);
-  const commit = () => {
-    if (input.value.trim() !== '') {
-      const value = evaluate(input.value);
-      if (Number.isNaN(value)) app.notify(t('badExpression', { value: input.value }));
-      else store.change((doc) => apply(doc, value));
-    }
-    input.blur();
-    app.refresh();
-  };
-  const step = (direction, big) => {
-    const value = evaluate(input.value);
-    if (Number.isNaN(value) || input.matches(':disabled')) return;
-    input.value = value + direction * (big ? 10 : 1);
-    stepping = id;
-    store.change((doc) => apply(doc, Number(input.value)), id);
-    app.refresh();
-    stepping = null;
-  };
-  let scrolled = 0;
-  input.addEventListener('change', commit);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') input.blur();
-    const direction = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-    if (!direction) return;
-    event.preventDefault();
-    step(direction, event.shiftKey);
-  });
-  input.addEventListener(
-    'wheel',
-    (event) => {
-      event.preventDefault();
-      // Shift turns a vertical wheel into a horizontal one in most browsers.
-      scrolled += event.deltaY || event.deltaX;
-      if (Math.abs(scrolled) < 40) return;
-      step(scrolled < 0 ? 1 : -1, event.shiftKey);
-      scrolled = 0;
-    },
-    { passive: false },
-  );
-};
+const onNumber = (id, apply) => bindNumber($(id), app, apply, id);
 
 onNumber('quality', (_, value) => (ui.quality = clamp(Math.round(value), 1, 100)));
 onNumber('brush', (_, value) => (ui.brush = clamp(Math.round(value), 1, 1024)));
@@ -644,6 +707,35 @@ for (const [id, key] of [
   onNumber(id, (doc, value) => setAtlasSize(doc, key, clamp(Math.round(value), 1, 8192)));
 }
 onNumber('padding', (doc, value) => (doc.atlas.padding = clamp(Math.round(value), 0, 512)));
+$('region-name').addEventListener('change', () => {
+  const wanted = $('region-name').value.trim();
+  if (wanted) {
+    store.change((doc) => {
+      const region = doc.regions.find((r) => r.id === ui.regionId);
+      region.name = uniqueName(doc, wanted, region.id);
+    });
+  }
+  $('region-name').blur();
+  app.refresh();
+});
+for (const key of ['x', 'y', 'w', 'h']) {
+  onNumber(`region-${key}`, (doc, value) => {
+    const region = doc.regions.find((r) => r.id === ui.regionId);
+    Object.assign(region, fitRegion({ ...region, [key]: value }, doc.atlas));
+  });
+}
+$('uv-file').addEventListener(
+  'change',
+  guard(async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (!file) return;
+    const found = readRegions(await file.text());
+    store.change((doc) => {
+      for (const { name, ...box } of found) addRegion(doc, box, name);
+    });
+  }),
+);
 $('transparent').addEventListener('change', (event) => {
   store.change((doc) => (doc.atlas.transparent = event.target.checked));
 });
@@ -670,13 +762,18 @@ const shortcuts = {
   KeyE: 'erase',
   KeyB: 'paint',
   KeyL: 'layers',
+  KeyU: 'map',
   KeyM: 'mouse',
   KeyD: 'export-textures',
   KeyF: 'export-atlas',
   Digit0: 'fit',
 };
 window.addEventListener('keydown', (event) => {
-  if (event.target.matches('input:not([type=checkbox]):not([type=range])')) return;
+  if (editor.isOpen) {
+    if (event.code === 'Escape') editor.close();
+    return;
+  }
+  if (event.target.matches('textarea, input:not([type=checkbox]):not([type=range])')) return;
   if (event.ctrlKey || event.metaKey) {
     if (event.code !== 'KeyZ' && event.code !== 'KeyY') return;
     event.preventDefault();

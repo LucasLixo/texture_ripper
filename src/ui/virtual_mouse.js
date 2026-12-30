@@ -109,8 +109,8 @@ export function createVirtualMouse({ pad, stick, knob, cursor, click, hold, menu
       lastClick = { at: now, target };
       return;
     }
-    const control = target.closest('button, input, label');
-    if (control?.matches('input:not([type=checkbox])')) control.focus();
+    const control = target.closest('button, input, label, textarea');
+    if (control?.matches('textarea, input:not([type=checkbox])')) control.focus();
     else control?.click();
   });
   onPress(hold, () => {
