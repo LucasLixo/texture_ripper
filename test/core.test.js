@@ -25,6 +25,7 @@ import {
   createDocument,
   duplicateLayers,
   removeLayers,
+  setAtlasSize,
   setOutputCount,
 } from '../src/core/model.js';
 import { pack } from '../src/core/pack.js';
@@ -294,4 +295,15 @@ test('layer copies and the output count stay in step', () => {
     doc.blank.map((layer) => layer.number),
     [1, 2],
   );
+});
+
+test('empty layers follow the atlas size and keep the painting in place', () => {
+  const doc = createDocument();
+  const layer = addBlankLayer(doc);
+  layer.strokes = [{ color: null, ru: 0.5, rv: 0.5, points: [{ u: 0.5, v: 0.5 }] }];
+  setAtlasSize(doc, 'width', 2048);
+  assert.deepEqual(layer.size, { w: 2048, h: 1024 });
+  assert.deepEqual(layer.quad, rectQuad(0, 0, 2048, 1024));
+  assert.deepEqual(layer.strokes[0].points, [{ u: 0.25, v: 0.5 }]);
+  assert.deepEqual([layer.strokes[0].ru, layer.strokes[0].rv], [0.25, 0.5]);
 });

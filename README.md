@@ -117,11 +117,10 @@ and use the background color instead. Blend modes apply to the atlas, not to sin
 
 ## Formats
 
-| Direction | Formats                                                                         |
-| --------- | ------------------------------------------------------------------------------- |
-| Input     | PNG, JPEG, WebP, GIF, BMP, ICO, AVIF (browser support), SVG, TIFF (first page), |
-|           | HEIC / HEIF                                                                     |
-| Output    | PNG, JPEG, WebP, TIFF, BMP                                                      |
+| Direction | Formats                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| Input     | PNG, JPEG, WebP, GIF, BMP, ICO, AVIF (browser support), SVG, TIFF (first page), HEIC / HEIF |
+| Output    | PNG, JPEG, WebP, TIFF, BMP                                                                  |
 
 ## Develop
 

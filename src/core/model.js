@@ -132,6 +132,28 @@ export function addSelection(doc, imageId, corners, straight = false) {
   return selection;
 }
 
+// Empty layers that cover the whole atlas keep covering it when it is resized. Their strokes
+// are rescaled so that the painting stays where it was.
+export function setAtlasSize(doc, key, value) {
+  const { width, height } = doc.atlas;
+  const full = JSON.stringify(rectQuad(0, 0, width, height));
+  doc.atlas[key] = value;
+  const { atlas } = doc;
+  const [kx, ky] = [width / atlas.width, height / atlas.height];
+  for (const layer of doc.blank) {
+    if (JSON.stringify(layer.quad) !== full) continue;
+    layer.quad = rectQuad(0, 0, atlas.width, atlas.height);
+    layer.size = { w: Math.min(atlas.width, MAX_TEXTURE), h: Math.min(atlas.height, MAX_TEXTURE) };
+    if (!layer.strokes) continue;
+    layer.strokes = layer.strokes.map((stroke) => ({
+      ...stroke,
+      ru: stroke.ru * kx,
+      rv: stroke.rv * ky,
+      points: stroke.points.map((p) => ({ u: p.u * kx, v: p.v * ky })),
+    }));
+  }
+}
+
 export function removeImage(doc, imageId) {
   doc.images = doc.images.filter((image) => image.id !== imageId);
   doc.selections = doc.selections.filter((selection) => selection.imageId !== imageId);

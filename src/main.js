@@ -11,6 +11,7 @@ import {
   findOutput,
   removeImage,
   removeLayers,
+  setAtlasSize,
   setOutputCount,
   textureSize,
 } from './core/model.js';
@@ -636,13 +637,13 @@ for (const [id, key] of [
 onOutputs('output-angle', (quad, value) =>
   rotate(quad, center(quad), (value * Math.PI) / 180 - angleOf(quad)),
 );
-for (const [id, key, min, max] of [
-  ['atlas-width', 'width', 1, 8192],
-  ['atlas-height', 'height', 1, 8192],
-  ['padding', 'padding', 0, 512],
+for (const [id, key] of [
+  ['atlas-width', 'width'],
+  ['atlas-height', 'height'],
 ]) {
-  onNumber(id, (doc, value) => (doc.atlas[key] = clamp(Math.round(value), min, max)));
+  onNumber(id, (doc, value) => setAtlasSize(doc, key, clamp(Math.round(value), 1, 8192)));
 }
+onNumber('padding', (doc, value) => (doc.atlas.padding = clamp(Math.round(value), 0, 512)));
 $('transparent').addEventListener('change', (event) => {
   store.change((doc) => (doc.atlas.transparent = event.target.checked));
 });
@@ -669,8 +670,6 @@ const shortcuts = {
   KeyE: 'erase',
   KeyB: 'paint',
   KeyL: 'layers',
-  BracketRight: 'forward',
-  BracketLeft: 'backward',
   KeyM: 'mouse',
   KeyD: 'export-textures',
   KeyF: 'export-atlas',
@@ -693,9 +692,12 @@ window.addEventListener('keydown', (event) => {
     hidePopups();
     ui.picking = null;
     app.refresh();
-  } else if (shortcuts[event.code]) {
+  } else {
+    // Brackets sit on different keys across layouts, so they are matched by character.
+    const action = { ']': 'forward', '[': 'backward' }[event.key] ?? shortcuts[event.code];
+    if (!action) return;
     event.preventDefault();
-    guard(actions[shortcuts[event.code]])();
+    guard(actions[action])();
   }
 });
 

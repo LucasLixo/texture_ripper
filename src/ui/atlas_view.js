@@ -99,6 +99,7 @@ export function createAtlasView(canvas, app) {
   let marquee = null;
   // Offscreen atlas, only needed while a layer has a blend mode.
   let composed = null;
+  let composedState = [];
   // Pointer position, to outline the eraser brush.
   let hover = null;
 
@@ -123,6 +124,27 @@ export function createAtlasView(canvas, app) {
     };
   };
 
+  // Blending is expensive, so the composed atlas is kept until something in it changes:
+  // panning, zooming and hovering only draw it again.
+  function compose(visible, stale) {
+    const { width, height, transparent, background } = store.doc.atlas;
+    const state = [width, height, transparent, background];
+    for (const item of visible) {
+      const { id, quad, blend, opacity } = item.output;
+      state.push(id, blend, opacity, ...quad.flatMap((p) => [p.x, p.y]));
+      // A texture is a new object whenever its content changes.
+      state.push(paintedTexture(textures.of(item, stale), item.output));
+    }
+    const same =
+      state.length === composedState.length && state.every((v, i) => v === composedState[i]);
+    if (!same) {
+      composed ??= createCanvas(1, 1);
+      renderAtlas(store.doc, textures, composed, stale);
+      composedState = state;
+    }
+    return composed;
+  }
+
   function draw(context, viewport) {
     app.showZoom('atlas', viewport.scale);
     const { atlas } = store.doc;
@@ -137,8 +159,7 @@ export function createAtlasView(canvas, app) {
     const visible = visibleLayers(store.doc);
     if (visible.some(({ output }) => output.blend !== 'source-over')) {
       // Blend modes must not see the checkerboard: compose the atlas apart, as exported.
-      composed ??= createCanvas(1, 1);
-      context.drawImage(renderAtlas(store.doc, textures, composed, stale), 0, 0);
+      context.drawImage(compose(visible, stale), 0, 0);
     } else {
       for (const item of visible) {
         const { output } = item;
@@ -380,6 +401,10 @@ export function createAtlasView(canvas, app) {
     if (ui.picking) return { up: () => app.pickColor(pick(world)) };
     if (brushing()) {
       hover = world;
+      if (selected().some(({ output }) => output.hidden)) {
+        app.notify(t('hiddenLayer'));
+        return {};
+      }
       const target = paintTarget(world);
       if (!target) return {};
       ui.outputIds = new Set([target.output.id]);

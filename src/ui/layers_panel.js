@@ -23,7 +23,7 @@ export function createLayersPanel(root, app) {
     if (extend) {
       if (!ui.outputIds.delete(id)) ui.outputIds.add(id);
     } else ui.outputIds = new Set([id]);
-    ui.selectionId = item.selection.id;
+    ui.selectionId = item.selection?.id ?? null;
     app.pane = 'atlas';
     app.refresh();
   }

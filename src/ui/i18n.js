@@ -100,6 +100,7 @@ export const messages = {
     blankLayer: 'Layer',
     blend_subtract: 'Subtract',
     blend_divide: 'Divide',
+    hiddenLayer: 'The selected layer is hidden.',
   },
   pt: {
     source: 'Origem',
@@ -199,6 +200,7 @@ export const messages = {
     blankLayer: 'Camada',
     blend_subtract: 'Subtrair',
     blend_divide: 'Dividir',
+    hiddenLayer: 'A camada selecionada est\u00e1 oculta.',
   },
   es: {
     source: 'Origen',
@@ -298,6 +300,7 @@ export const messages = {
     blankLayer: 'Capa',
     blend_subtract: 'Restar',
     blend_divide: 'Dividir',
+    hiddenLayer: 'La capa seleccionada est\u00e1 oculta.',
   },
 };
 

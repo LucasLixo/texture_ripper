@@ -1,6 +1,7 @@
 // Renders the 1280x640 banner used by the README and as the GitHub social preview.
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { applyMatrix, homography } from '../src/core/geometry.js';
 
 const WIDTH = 1280;
 const HEIGHT = 640;
@@ -30,6 +31,24 @@ const corners = quad
       `<circle cx="${x}" cy="${y}" r="10" fill="#111" stroke="#14fca9" stroke-width="4"/>`,
   )
   .join('');
+
+// Brick joints laid out on the flat wall and projected into the outline.
+const wall = homography(quad.map(([x, y]) => ({ x, y })));
+const at = (u, v) => {
+  const p = applyMatrix(wall, u, v);
+  return [p.x, p.y];
+};
+const joint = 'stroke="#d9c3a5" stroke-width="3"';
+const ROWS = 10;
+const bricks = Array.from({ length: ROWS }, (_, row) => {
+  const [top, bottom] = [row / ROWS, (row + 1) / ROWS];
+  const heads = [0, 1, 2, 3, 4]
+    .map((i) => (i + (row % 2 ? 0.5 : 0)) / 5)
+    .filter((u) => u > 0 && u < 1)
+    .map((u) => line(at(u, top), at(u, bottom), joint))
+    .join('');
+  return line(at(0, top), at(1, top), joint) + heads;
+}).join('');
 
 // Flat tiles packed in the atlas.
 const tile = (x, y, w, h, fill) =>
@@ -66,7 +85,9 @@ const svg = `
     <text x="640" y="130" font-size="92" font-weight="800" fill="#f1f3f4">Texture Ripper</text>
     <text x="640" y="190" font-size="30" fill="#9fc3ff">Perspective photos to flat textures and atlases, in one offline HTML file</text>
   </g>
-  <polygon points="${quad.join(' ')}" fill="url(#brick)" stroke="#3bbdff" stroke-width="4"/>
+  <polygon points="${quad.join(' ')}" fill="#7d3b2c"/>
+  ${bricks}
+  <polygon points="${quad.join(' ')}" fill="none" stroke="#3bbdff" stroke-width="4"/>
   ${grid}${corners}
   <path d="M545 425H690M655 385L698 425L655 465" fill="none" stroke="#14fca9" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
   <rect x="770" y="250" width="410" height="340" rx="10" fill="url(#checker)" stroke="#8ab4f8" stroke-width="4"/>

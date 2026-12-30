@@ -17,15 +17,19 @@ export function createTextures() {
 
   // Transparent texture of an empty layer; painting is added on top like on any other.
   const blankTexture = ({ id, size }) => {
+    const key = `blank ${size.w}x${size.h}`;
     let entry = blanks.get(id);
-    if (!entry) {
-      const canvas = createCanvas(size.w, size.h);
-      const pixels = {
-        data: new Uint8ClampedArray(size.w * size.h * 4),
-        width: size.w,
-        height: size.h,
+    if (entry?.key !== key) {
+      let pixels = null;
+      entry = {
+        key,
+        canvas: createCanvas(size.w, size.h),
+        // Only needed when the layer is distorted, and large: made on demand.
+        get pixels() {
+          pixels ??= new ImageData(size.w, size.h);
+          return pixels;
+        },
       };
-      entry = { key: 'blank', canvas, pixels };
       blanks.set(id, entry);
     }
     return entry;

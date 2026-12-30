@@ -889,6 +889,46 @@ await page.click('#blend');
 await page.click('#menu button >> text="Add"');
 isColor((await two())[0], [255, 255, 255, 255]);
 
+// Going back to the empty layer through the list, then painting on it.
+await layerRows.filter({ hasText: 'red.png' }).click();
+const emptyRow = layerRows.filter({ hasText: 'Layer 1' });
+await emptyRow.click();
+assert.ok(await emptyRow.evaluate((b) => b.classList.contains('active')));
+await page.click('#layers');
+await page.click('#paint');
+await page.mouse.click(...spotOn(56, 8));
+await page.click('#paint');
+isColor((await two())[2], [255, 255, 255, 255]);
+// Enlarging the atlas keeps the painting in place, and the new area can be painted.
+await fill('#atlas-width', 128);
+await page.click('#atlas-reset');
+const wide = await page.locator('#atlas').boundingBox();
+const z5 = Math.min(wide.width / 128, wide.height / 64) * 0.92;
+await page.click('#layers');
+await emptyRow.click();
+await page.click('#layers');
+await page.click('#paint');
+await page.mouse.click(wide.x + wide.width / 2 + 40 * z5, wide.y + wide.height / 2);
+await page.click('#paint');
+const stretched = await inspect(await save('#export-atlas'), [
+  [56, 8],
+  [104, 32],
+]);
+isColor(stretched.pixels[0], [255, 255, 255, 255]);
+isColor(stretched.pixels[1], [255, 255, 255, 255]);
+// Brackets move the layer whatever physical key they are on.
+await page.evaluate(() =>
+  document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { key: '[', code: 'BracketRight', bubbles: true }),
+  ),
+);
+await page.click('#layers');
+assert.match(await layerRows.nth(1).textContent(), /Layer 1/);
+await page.click('#forward');
+await fill('#atlas-width', 64);
+await page.click('#atlas-reset');
+await page.click('#layers');
+
 // The empty layer does not get in the way of the image below, and packing ignores it.
 await page.click('#layers');
 await page.keyboard.press('Escape');

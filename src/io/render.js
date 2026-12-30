@@ -1,6 +1,6 @@
 // Draws outputs at full quality and saves the results.
 import { CUSTOM_MODES, blendPixels } from '../core/blend.js';
-import { bounds } from '../core/geometry.js';
+import { applyMatrix, bounds, clamp, homography } from '../core/geometry.js';
 import { visibleLayers } from '../core/layers.js';
 import { isParallelogram, translate } from '../core/quad.js';
 import { warpToQuad } from '../core/warp.js';
@@ -54,10 +54,28 @@ export function drawLayer(context, texture, output) {
 }
 
 // `canvas` is reused by the on screen preview.
+// Corners of the region the strokes of an empty layer can reach.
+function paintedArea({ quad, strokes }) {
+  const map = homography(quad);
+  return strokes.flatMap(({ ru, rv, points }) => {
+    const us = points.map((p) => p.u);
+    const vs = points.map((p) => p.v);
+    const [u0, u1] = [clamp(Math.min(...us) - ru, 0, 1), clamp(Math.max(...us) + ru, 0, 1)];
+    const [v0, v1] = [clamp(Math.min(...vs) - rv, 0, 1), clamp(Math.max(...vs) + rv, 0, 1)];
+    return [
+      applyMatrix(map, u0, v0),
+      applyMatrix(map, u1, v0),
+      applyMatrix(map, u1, v1),
+      applyMatrix(map, u0, v1),
+    ];
+  });
+}
+
 // Only the area under the layer is read back and mixed. The context must not be transformed.
 function drawCustomLayer(context, texture, output) {
   const { width, height } = context.canvas;
-  const box = bounds(output.quad);
+  const box = bounds(output.size && output.strokes ? paintedArea(output) : output.quad);
+  if (output.size && !output.strokes) return;
   const left = Math.max(0, Math.floor(box.x));
   const top = Math.max(0, Math.floor(box.y));
   const w = Math.min(width, Math.ceil(box.x + box.w)) - left;
