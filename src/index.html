@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Texture Ripper</title>
+    <link rel="icon" type="image/svg+xml" href="__FAVICON__" />
+    <style>
+      __STYLE__
+    </style>
+  </head>
+  <body data-tab="source">
+    <input id="files" type="file" multiple accept="image/*,.heic,.heif,.tif,.tiff,.svg" hidden />
+    <nav>
+      <button id="tab-source" class="tab active" data-tab-button="source" data-icon="image">
+        Source
+      </button>
+      <button id="tab-atlas" class="tab" data-tab-button="atlas" data-icon="grid_view">
+        Atlas
+      </button>
+      <span class="spacer"></span>
+      <button id="delete" data-icon="delete" title="Delete selected (X)"></button>
+      <button id="undo" data-icon="undo" title="Undo (Ctrl+Z)"></button>
+      <button id="redo" data-icon="redo" title="Redo (Ctrl+Y)"></button>
+      <button id="fit" data-icon="fit_screen" title="Fit views (0)"></button>
+    </nav>
+    <main>
+      <section id="source-section">
+        <header>
+          <button id="open" data-icon="add_photo_alternate" title="Add images (Q)"></button>
+          <button id="rectangle" data-icon="crop_square" title="Add rectangle (S)"></button>
+          <button id="draw" data-icon="polyline" title="Draw 4 corners (A)"></button>
+        </header>
+        <div class="stage">
+          <canvas id="source"></canvas>
+          <p id="hint">Add images with the first button, or drop them here</p>
+        </div>
+        <footer>
+          <fieldset id="selection-panel" disabled>
+            <label>Outputs <input id="count" type="text" autocomplete="off" /></label>
+            <label>Texture W <input id="texture-width" type="text" autocomplete="off" /></label>
+            <label>H <input id="texture-height" type="text" autocomplete="off" /></label>
+            <button id="auto-size" data-icon="restart_alt" title="Automatic texture size"></button>
+          </fieldset>
+        </footer>
+      </section>
+      <section id="atlas-section">
+        <header>
+          <label>W <input id="atlas-width" type="text" autocomplete="off" /></label>
+          <label>H <input id="atlas-height" type="text" autocomplete="off" /></label>
+          <label>Padding <input id="padding" type="text" autocomplete="off" /></label>
+          <button id="pack" data-icon="dashboard" title="Auto pack (P)"></button>
+          <span class="spacer"></span>
+          <label><input id="transparent" type="checkbox" /> Transparent</label>
+          <input id="background" type="color" title="Background color" />
+          <button
+            id="export-textures"
+            data-icon="folder_zip"
+            title="Save textures as ZIP (D)"
+          ></button>
+          <button id="export-atlas" data-icon="download" title="Save atlas as PNG (F)"></button>
+        </header>
+        <div class="stage"><canvas id="atlas"></canvas></div>
+        <footer>
+          <fieldset id="output-panel" disabled>
+            <label>Output W <input id="output-width" type="text" autocomplete="off" /></label>
+            <label>H <input id="output-height" type="text" autocomplete="off" /></label>
+            <label>Angle <input id="output-angle" type="text" autocomplete="off" /></label>
+            <button
+              id="distort"
+              data-icon="transform"
+              title="Distort corners (T, or Ctrl+drag)"
+            ></button>
+            <button id="flip-x" data-icon="flip" title="Flip horizontally"></button>
+            <button id="flip-y" data-icon="flip" class="turned" title="Flip vertically"></button>
+            <button id="copy-output" data-icon="content_copy" title="Copy image"></button>
+            <button id="save-output" data-icon="save_alt" title="Save image"></button>
+            <button id="rectify" data-icon="crop_free" title="Remove distortion"></button>
+          </fieldset>
+        </footer>
+      </section>
+    </main>
+    <ul id="menu" hidden></ul>
+    <output id="toast" hidden></output>
+    <script>
+      __SCRIPT__;
+    </script>
+  </body>
+</html>

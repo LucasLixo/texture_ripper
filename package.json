@@ -1,0 +1,18 @@
+{
+  "name": "texture-ripper",
+  "version": "1.0.0",
+  "description": "Extract perspective-corrected textures from photos and pack them into an atlas",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@material-design-icons/svg": "0.14.15",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "libheif-js": "1.23.7",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "utif2": "4.1.0"
+  }
+}

@@ -1,0 +1,349 @@
+// Right panel: the atlas, where outputs are moved, resized, rotated and distorted.
+import {
+  applyMatrix,
+  bounds,
+  dist,
+  homography,
+  isConvex,
+  lerp,
+  pointInPolygon,
+  sub,
+} from '../core/geometry.js';
+import { allOutputs, findOutput } from '../core/model.js';
+import {
+  angleOf,
+  center,
+  flipX,
+  flipY,
+  isParallelogram,
+  rectQuad,
+  rectify,
+  rotate,
+  scale,
+  translate,
+} from '../core/quad.js';
+import { snapBox } from '../core/snap.js';
+import { drawOutput } from '../io/render.js';
+import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
+
+const ROTATE_OFFSET = 26;
+const SNAP_ANGLE = (5 * Math.PI) / 180;
+const MESH = 12;
+
+// Perspective preview made of affine triangles; exports use an exact per-pixel warp.
+function drawMesh(context, texture, quad) {
+  const { canvas } = texture;
+  const matrix = homography(quad);
+  const map = (u, v) => applyMatrix(matrix, u, v);
+  for (let row = 0; row < MESH; row++) {
+    for (let col = 0; col < MESH; col++) {
+      const uv = [
+        [col, row],
+        [col + 1, row],
+        [col + 1, row + 1],
+        [col, row + 1],
+      ].map(([u, v]) => ({ u: u / MESH, v: v / MESH }));
+      for (const [i, j, k] of [
+        [0, 1, 2],
+        [0, 2, 3],
+      ]) {
+        drawTriangle(context, canvas, [uv[i], uv[j], uv[k]], map);
+      }
+    }
+  }
+}
+
+function drawTriangle(context, image, uvs, map) {
+  const src = uvs.map(({ u, v }) => ({ x: u * image.width, y: v * image.height }));
+  const dst = uvs.map(({ u, v }) => map(u, v));
+  const [s1, s2] = [sub(src[1], src[0]), sub(src[2], src[0])];
+  const [d1, d2] = [sub(dst[1], dst[0]), sub(dst[2], dst[0])];
+  const det = s1.x * s2.y - s2.x * s1.y;
+  const a = (d1.x * s2.y - d2.x * s1.y) / det;
+  const b = (d1.y * s2.y - d2.y * s1.y) / det;
+  const c = (d2.x * s1.x - d1.x * s2.x) / det;
+  const d = (d2.y * s1.x - d1.y * s2.x) / det;
+  const middle = {
+    x: (dst[0].x + dst[1].x + dst[2].x) / 3,
+    y: (dst[0].y + dst[1].y + dst[2].y) / 3,
+  };
+  context.save();
+  // Grow the clip a little to hide the seams between triangles.
+  tracePolygon(
+    context,
+    dst.map((p) => lerp(middle, p, 1.04)),
+  );
+  context.clip();
+  context.transform(
+    a,
+    b,
+    c,
+    d,
+    dst[0].x - a * src[0].x - c * src[0].y,
+    dst[0].y - b * src[0].x - d * src[0].y,
+  );
+  context.drawImage(image, 0, 0);
+  context.restore();
+}
+
+export function createAtlasView(canvas, app) {
+  const { store, textures, ui } = app;
+  let guides = null;
+  // True while outputs are being edited: the cheap preview is used then.
+  let live = false;
+  let marquee = null;
+
+  const selected = () => allOutputs(store.doc).filter((item) => ui.outputIds.has(item.output.id));
+
+  // Handle positions: the quad itself for one output, the bounding box for several.
+  const frameOf = (items) => {
+    if (items.length === 1) return items[0].output.quad;
+    const box = bounds(items.flatMap((item) => item.output.quad));
+    return rectQuad(box.x, box.y, box.w, box.h);
+  };
+
+  const rotateHandle = (frame) => {
+    const points = frame.map((p) => view.toScreen(p));
+    const top = lerp(points[0], points[1], 0.5);
+    const out = sub(top, center(points));
+    const length = Math.hypot(out.x, out.y) || 1;
+    return {
+      x: top.x + (out.x / length) * ROTATE_OFFSET,
+      y: top.y + (out.y / length) * ROTATE_OFFSET,
+    };
+  };
+
+  function draw(context, viewport) {
+    const { atlas } = store.doc;
+    viewport.useWorld();
+    if (atlas.transparent) {
+      context.fillStyle = context.createPattern(app.checkerboard, 'repeat');
+    } else {
+      context.fillStyle = atlas.background;
+    }
+    context.fillRect(0, 0, atlas.width, atlas.height);
+    for (const { selection, output } of allOutputs(store.doc)) {
+      const texture = textures.get(selection, { stale: app.dragging });
+      if (live && !isParallelogram(output.quad)) drawMesh(context, texture, output.quad);
+      else drawOutput(context, texture, output.quad);
+    }
+    viewport.useScreen();
+    const items = selected();
+    context.lineWidth = 1;
+    context.strokeStyle = '#3bbdff';
+    for (const { output } of items) {
+      tracePolygon(
+        context,
+        output.quad.map((p) => viewport.toScreen(p)),
+      );
+      context.stroke();
+    }
+    if (items.length) {
+      const frame = frameOf(items);
+      const points = frame.map((p) => viewport.toScreen(p));
+      tracePolygon(context, points);
+      context.stroke();
+      points.forEach((p) => drawHandle(context, p, ui.distort ? '#ff8844' : '#3bbdff'));
+      drawHandle(context, rotateHandle(frame), '#14fca9');
+    }
+    if (guides) {
+      context.strokeStyle = '#00a1ff';
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      if (guides.guideX !== null) {
+        const { x } = viewport.toScreen({ x: guides.guideX, y: 0 });
+        context.moveTo(x, 0);
+        context.lineTo(x, canvas.clientHeight);
+      }
+      if (guides.guideY !== null) {
+        const { y } = viewport.toScreen({ x: 0, y: guides.guideY });
+        context.moveTo(0, y);
+        context.lineTo(canvas.clientWidth, y);
+      }
+      context.stroke();
+      context.setLineDash([]);
+    }
+    if (marquee) {
+      const a = viewport.toScreen(marquee);
+      context.fillStyle = 'rgba(0, 120, 255, 0.25)';
+      context.fillRect(a.x, a.y, marquee.w * viewport.scale, marquee.h * viewport.scale);
+    }
+  }
+
+  // Applies `transform(originalQuad, world, event)` to every selected output while dragging.
+  function edit(transform) {
+    const before = store.snapshot();
+    const origin = new Map(selected().map((i) => [i.output.id, structuredClone(i.output.quad)]));
+    return {
+      move(world, _, event) {
+        live = true;
+        for (const [id, quad] of origin) {
+          const next = transform(quad, world, event);
+          if (next) findOutput(store.doc, id).output.quad = next;
+        }
+        app.refresh();
+      },
+      up() {
+        guides = null;
+        live = false;
+        store.commit(before);
+      },
+      cancel() {
+        guides = null;
+        live = false;
+        store.restore(before);
+      },
+    };
+  }
+
+  function moveDrag(start) {
+    const items = selected();
+    const box = bounds(items.flatMap((item) => item.output.quad));
+    const { atlas } = store.doc;
+    const others = [
+      { x: 0, y: 0, w: atlas.width, h: atlas.height },
+      ...allOutputs(store.doc)
+        .filter((item) => !ui.outputIds.has(item.output.id))
+        .map((item) => bounds(item.output.quad)),
+    ];
+    let shift = { x: 0, y: 0 };
+    return edit((quad, world, event) => {
+      const delta = sub(world, start);
+      const moved = { ...box, x: box.x + delta.x, y: box.y + delta.y };
+      guides = event.altKey ? null : snapBox(moved, others, 8 / view.scale);
+      shift = { x: delta.x + (guides?.dx ?? 0), y: delta.y + (guides?.dy ?? 0) };
+      return translate(quad, shift.x, shift.y);
+    });
+  }
+
+  function rotateDrag(frame, start) {
+    const pivot = center(frame);
+    const base = angleOf(frame);
+    const from = Math.atan2(start.y - pivot.y, start.x - pivot.x);
+    return edit((quad, world) => {
+      let turn = Math.atan2(world.y - pivot.y, world.x - pivot.x) - from;
+      const quarter = Math.PI / 2;
+      const snapped = Math.round((base + turn) / quarter) * quarter;
+      if (Math.abs(base + turn - snapped) < SNAP_ANGLE) turn = snapped - base;
+      return rotate(quad, pivot, turn);
+    });
+  }
+
+  // Resize keeps the aspect ratio unless Shift is held.
+  function resizeDrag(frame, corner) {
+    const anchor = frame[(corner + 2) % 4];
+    const angle = selected().length === 1 ? angleOf(frame) : 0;
+    const local = (p) => sub(rotate([p], anchor, -angle)[0], anchor);
+    const from = local(frame[corner]);
+    return edit((quad, world, event) => {
+      const to = local(world);
+      let sx = Math.abs(from.x) > 1e-6 ? to.x / from.x : 1;
+      let sy = Math.abs(from.y) > 1e-6 ? to.y / from.y : 1;
+      if (!event.shiftKey) {
+        const uniform = (to.x * from.x + to.y * from.y) / (from.x * from.x + from.y * from.y);
+        sx = uniform;
+        sy = uniform;
+      }
+      if (sx < 0.01 || sy < 0.01) return null;
+      return scale(quad, anchor, sx, sy, angle);
+    });
+  }
+
+  // Distortion: one corner moves freely, the shape must stay convex.
+  function distortDrag(corner) {
+    return edit((quad, world) => {
+      const next = quad.map((p, i) => (i === corner ? { x: world.x, y: world.y } : p));
+      return isConvex(next) ? next : null;
+    });
+  }
+
+  function marqueeDrag(start) {
+    return {
+      move(world) {
+        marquee = bounds([start, world]);
+        ui.outputIds = new Set(
+          allOutputs(store.doc)
+            .filter(({ output }) => {
+              const box = bounds(output.quad);
+              return (
+                box.x < marquee.x + marquee.w &&
+                marquee.x < box.x + box.w &&
+                box.y < marquee.y + marquee.h &&
+                marquee.y < box.y + box.h
+              );
+            })
+            .map((item) => item.output.id),
+        );
+        app.refresh();
+      },
+      up() {
+        marquee = null;
+      },
+      cancel() {
+        marquee = null;
+      },
+    };
+  }
+
+  const outputAt = (world) =>
+    allOutputs(store.doc)
+      .reverse()
+      .find((item) => pointInPolygon(world, item.output.quad));
+
+  function press(world, screen, event) {
+    app.pane = 'atlas';
+    const items = selected();
+    if (items.length) {
+      const frame = frameOf(items);
+      if (dist(rotateHandle(frame), screen) <= hitRadius()) return rotateDrag(frame, world);
+      const corner = frame.findIndex((p) => dist(view.toScreen(p), screen) <= hitRadius());
+      if (corner >= 0) {
+        const distort = ui.distort || event.ctrlKey || event.metaKey;
+        if (distort && items.length === 1) return distortDrag(corner);
+        return resizeDrag(frame, corner);
+      }
+    }
+    const hit = outputAt(world);
+    if (!hit) {
+      ui.outputIds = new Set();
+      app.refresh();
+      return marqueeDrag(world);
+    }
+    const id = hit.output.id;
+    if (event.shiftKey) {
+      if (!ui.outputIds.delete(id)) ui.outputIds.add(id);
+    } else if (!ui.outputIds.has(id)) {
+      ui.outputIds = new Set([id]);
+    }
+    ui.selectionId = hit.selection.id;
+    app.refresh();
+    return ui.outputIds.has(id) ? moveDrag(world) : {};
+  }
+
+  function menu(world, event) {
+    const hit = outputAt(world);
+    if (!hit) return;
+    if (!ui.outputIds.has(hit.output.id)) ui.outputIds = new Set([hit.output.id]);
+    app.refresh();
+    app.showMenu(event.clientX, event.clientY, [
+      ['content_copy', 'Copy image', () => app.copyOutput(hit)],
+      ['download', 'Save image', () => app.saveOutput(hit)],
+      ['flip', 'Flip horizontally', () => api.apply(flipX)],
+      ['flip', 'Flip vertically', () => api.apply(flipY)],
+      ['crop_free', 'Remove distortion', () => api.apply(rectify)],
+    ]);
+  }
+
+  const view = createViewport(canvas, { draw, press, menu });
+
+  const api = {
+    invalidate: view.invalidate,
+    fit: () => view.fit({ x: 0, y: 0, w: store.doc.atlas.width, h: store.doc.atlas.height }),
+    apply(transform) {
+      store.change(() => {
+        for (const { output } of selected()) output.quad = transform(output.quad);
+      });
+    },
+  };
+  return api;
+}
