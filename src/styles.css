@@ -282,25 +282,24 @@ svg {
   .tab {
     display: inline-flex;
   }
-  /* One row per toolbar, scrolled sideways, so that the canvas keeps its height. */
-  nav,
-  header,
-  footer,
-  fieldset {
-    flex-wrap: nowrap;
-  }
-  nav,
-  header,
-  footer {
+  nav {
     flex: none;
+    flex-wrap: nowrap;
     overflow-x: auto;
   }
-  nav > *,
-  header > *,
-  footer > *,
-  fieldset > * {
-    flex: none;
-    white-space: nowrap;
+  header,
+  footer {
+    gap: 4px;
+  }
+  /* The fields and buttons of a footer wrap together with its other controls. */
+  fieldset {
+    display: contents;
+  }
+  fieldset:disabled > * {
+    opacity: 0.4;
+  }
+  input[type='text'] {
+    width: 56px;
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -359,5 +358,53 @@ svg {
   }
   input[type='text'] {
     min-height: 36px;
+  }
+}
+@media (max-width: 800px) {
+  .mouse-mode header,
+  .mouse-mode footer {
+    flex: none;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-right: 28px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  }
+  .mouse-mode header > *,
+  .mouse-mode footer > *,
+  .mouse-mode footer fieldset > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* Saving must never be hidden past the edge of the row. */
+  .mouse-mode #format,
+  .mouse-mode #export-atlas {
+    order: -1;
+  }
+}
+@media (max-height: 500px) {
+  header,
+  footer {
+    flex: none;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-right: 28px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  }
+  header > *,
+  footer > *,
+  footer fieldset > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* Saving must never be hidden past the edge of the row. */
+  #format,
+  #export-atlas {
+    order: -1;
+  }
+}
+@media (max-width: 400px) {
+  #pad button {
+    padding-inline: 2px;
+    font-size: 13px;
   }
 }

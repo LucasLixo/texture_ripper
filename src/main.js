@@ -315,7 +315,6 @@ function showTab(name) {
   for (const tab of document.querySelectorAll('[data-tab-button]')) {
     tab.classList.toggle('active', tab.dataset.tabButton === name);
   }
-  requestAnimationFrame(() => (name === 'atlas' ? atlasView : sourceView).fit());
 }
 
 const toggle = (key) => () => {

@@ -384,6 +384,12 @@ for (const [width, height, share] of [
       assert.ok(box.x >= 0 && box.x + box.width <= width, `${selector} ${width}x${height}`);
       assert.ok(box.y >= 0 && box.y + box.height <= height, `${selector} ${width}x${height}`);
     }
+    if (stage === '#atlas') {
+      for (const selector of ['#format', '#export-atlas']) {
+        const box = await tiny.locator(selector).boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= width, `${selector} ${width}x${height}`);
+      }
+    }
     const canvas = await tiny.locator(stage).boundingBox();
     assert.ok(canvas.height >= height * share, `${stage} ${canvas.height} of ${height}`);
   };
@@ -471,6 +477,50 @@ await page.click('#erase');
 await page.click('#zoom-reset');
 await page.waitForTimeout(100);
 await page.screenshot({ path: 'dist/screenshot_zoom.png' });
+
+// Phone without mouse mode: every toolbar control is on screen without any scrolling, and
+// switching tabs keeps the zoom.
+{
+  const small = await browser.newContext({
+    viewport: { width: 360, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'pt-BR',
+  });
+  const tiny = await small.newPage();
+  tiny.on('pageerror', (error) => errors.push(error.message));
+  await tiny.goto(page.url());
+  await tiny.setInputFiles('#files', [await fixture('red.png')]);
+  await tiny.waitForTimeout(400);
+  await tiny.tap('#rectangle');
+  for (const tab of ['source', 'atlas']) {
+    await tiny.tap(`#tab-${tab}`);
+    await tiny.waitForTimeout(200);
+    if (tab === 'atlas') await tiny.tap('#erase');
+    const outside = await tiny.evaluate(() =>
+      [...document.querySelectorAll('nav button, header button, header input, header label')]
+        .concat([...document.querySelectorAll('footer button, footer input, footer label')])
+        .filter((element) => {
+          const box = element.getBoundingClientRect();
+          if (!box.width) return false;
+          return box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight;
+        })
+        .map((element) => element.id || element.textContent.trim()),
+    );
+    assert.deepEqual(outside, [], tab);
+    const canvas = await tiny.locator(`#${tab}`).boundingBox();
+    assert.ok(canvas.height >= 640 * 0.35, `${tab} canvas ${canvas.height}`);
+    await tiny.screenshot({ path: `dist/screenshot_phone_${tab}.png` });
+  }
+  await tiny.locator('#atlas').dispatchEvent('wheel', { deltaY: -300 });
+  await tiny.waitForTimeout(100);
+  const zoom = await tiny.textContent('#zoom-level');
+  await tiny.tap('#tab-source');
+  await tiny.tap('#tab-atlas');
+  await tiny.waitForTimeout(200);
+  assert.equal(await tiny.textContent('#zoom-level'), zoom, 'zoom kept across tabs');
+  await small.close();
+}
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

@@ -21,6 +21,8 @@ export function createViewport(canvas, { draw, press, menu }) {
   const view = { scale: 1, x: 0, y: 0 };
   let frame = 0;
   let spaceDown = false;
+  // A box to frame as soon as the canvas is visible (the other tab may be showing).
+  let pending = null;
 
   const viewport = {
     canvas,
@@ -34,7 +36,9 @@ export function createViewport(canvas, { draw, press, menu }) {
     },
     fit(box) {
       const { clientWidth: width, clientHeight: height } = canvas;
-      if (!box.w || !box.h || !width || !height) return;
+      if (!box.w || !box.h) return;
+      pending = width && height ? null : box;
+      if (pending) return;
       view.scale = Math.min(width / box.w, height / box.h) * 0.92;
       view.x = (width - box.w * view.scale) / 2 - box.x * view.scale;
       view.y = (height - box.h * view.scale) / 2 - box.y * view.scale;
@@ -164,6 +168,7 @@ export function createViewport(canvas, { draw, press, menu }) {
   new ResizeObserver(() => {
     canvas.width = canvas.clientWidth * window.devicePixelRatio;
     canvas.height = canvas.clientHeight * window.devicePixelRatio;
+    if (pending) viewport.fit(pending);
     viewport.invalidate();
   }).observe(canvas);
 
