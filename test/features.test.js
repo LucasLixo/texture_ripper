@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FILTERS } from '../src/core/filters.js';
+import { tokenize } from '../src/core/highlight.js';
 import {
   addFilter,
   addImage,
@@ -11,7 +12,8 @@ import {
   removeShader,
   setOutputCount,
 } from '../src/core/model.js';
-import { rectQuad } from '../src/core/quad.js';
+import { pointAt, rectQuad, rotate } from '../src/core/quad.js';
+import { tickStep } from '../src/ui/rulers.js';
 import { SHADER_TEMPLATE, userLine, wrapShader } from '../src/core/shader.js';
 import { UV_FORMATS, fitRegion, readRegions } from '../src/core/uv.js';
 
@@ -107,4 +109,29 @@ test('shader errors are reported with the line of the user code', () => {
   const code = 'fn effect() {}';
   const line = wrapShader(code).split('\n').indexOf(code) + 1;
   assert.equal(userLine(line), 1);
+});
+
+test('anchors follow the frame of the quad', () => {
+  const turned = rotate(rectQuad(0, 0, 10, 4), { x: 0, y: 0 }, Math.PI / 2);
+  const p = pointAt(turned, { x: 1, y: 1 });
+  assert.ok(Math.abs(p.x + 4) < 1e-9 && Math.abs(p.y - 10) < 1e-9);
+});
+
+test('ruler ticks stay readable at any zoom', () => {
+  assert.deepEqual([0.1, 1, 9, 50].map(tickStep), [500, 50, 10, 1]);
+});
+
+test('syntax tokens cover the whole source', () => {
+  const tokens = tokenize(SHADER_TEMPLATE);
+  assert.equal(tokens.map((t) => t.text).join(''), SHADER_TEMPLATE);
+  const typeOf = (word) => tokens.find((t) => t.text.trim() === word)?.type;
+  assert.deepEqual(['fn', 'vec4f', 'mix'].map(typeOf), ['keyword', 'type', 'call']);
+  for (const source of ['a /* open', '@vertex 1.5e-3 .5 0xffu / x.y', '']) {
+    assert.equal(
+      tokenize(source)
+        .map((t) => t.text)
+        .join(''),
+      source,
+    );
+  }
 });

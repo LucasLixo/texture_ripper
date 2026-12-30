@@ -81,6 +81,19 @@
           </fieldset>
         </footer>
       </section>
+      <div
+        id="splitter"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        data-i18n-title="splitter"
+      >
+        <button
+          id="split-center"
+          data-icon="align_horizontal_center"
+          data-i18n-title="splitCenter"
+        ></button>
+      </div>
       <section id="atlas-section">
         <header>
           <label
@@ -94,6 +107,8 @@
             ><span data-i18n="padding"></span> <input id="padding" type="text" autocomplete="off"
           /></label>
           <button id="pack" data-icon="dashboard" data-i18n-title="pack"></button>
+          <button id="rulers" data-icon="straighten" data-i18n-title="rulers"></button>
+          <button id="preview-open" data-icon="fullscreen" data-i18n-title="preview"></button>
           <span class="spacer"></span>
           <label
             ><input id="transparent" type="checkbox" /> <span data-i18n="transparent"></span
@@ -120,6 +135,7 @@
                 data-icon="library_add"
                 data-i18n-title="duplicate"
               ></button>
+              <button id="layer-delete" data-icon="delete" data-i18n-title="deleteLayer"></button>
             </div>
             <fieldset id="layer-settings" disabled>
               <button id="blend" data-i18n-title="blend"></button>
@@ -225,6 +241,13 @@
               ><span data-i18n="angle"></span>
               <input id="output-angle" type="text" autocomplete="off"
             /></label>
+            <button id="rotate-left" data-icon="rotate_left" data-i18n-title="rotateLeft"></button>
+            <button
+              id="rotate-right"
+              data-icon="rotate_right"
+              data-i18n-title="rotateRight"
+            ></button>
+            <button id="anchor" data-icon="control_camera" data-i18n-title="anchor"></button>
             <button id="distort" data-icon="transform" data-i18n-title="distort"></button>
             <button id="flip-x" data-icon="flip" data-i18n-title="flipX"></button>
             <button id="flip-y" data-icon="flip" class="turned" data-i18n-title="flipY"></button>
@@ -241,6 +264,11 @@
       </section>
     </main>
     <div id="pad" hidden>
+      <label class="speed">
+        <span data-i18n="mouseSpeed"></span>
+        <input id="pad-speed" type="range" min="10" max="200" step="10" />
+        <output id="pad-speed-value"></output>
+      </label>
       <div id="stick"><div id="knob"></div></div>
       <button id="pad-click" data-i18n="click"></button>
       <button id="pad-hold" data-i18n="hold"></button>
@@ -263,14 +291,17 @@
         <input id="shader-name" type="text" autocomplete="off" data-i18n-title="shaderName" />
         <button id="shader-close" data-icon="close" data-i18n-title="close"></button>
       </div>
-      <textarea
-        id="shader-code"
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-        autocorrect="off"
-        wrap="off"
-      ></textarea>
+      <div class="code-area">
+        <pre aria-hidden="true"><code id="shader-highlight"></code></pre>
+        <textarea
+          id="shader-code"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          wrap="off"
+        ></textarea>
+      </div>
       <pre id="shader-status"></pre>
       <div class="editor-actions">
         <button id="shader-apply" data-icon="play_arrow"><span data-i18n="apply"></span></button>
@@ -279,6 +310,16 @@
         <button id="shader-delete" data-icon="delete" data-i18n-title="deleteShader"></button>
       </div>
       <input id="shader-file" type="file" accept=".wgsl,.txt" hidden />
+    </div>
+    <div id="anchor-grid" class="popup" hidden>
+      <div class="points"></div>
+      <button id="anchor-free" data-icon="control_camera">
+        <span data-i18n="anchorFree"></span>
+      </button>
+    </div>
+    <div id="preview" hidden>
+      <canvas></canvas>
+      <button data-icon="close" data-i18n-title="close"></button>
     </div>
     <ul id="menu" class="popup" hidden></ul>
     <button id="cancel-pick" data-icon="colorize" hidden>

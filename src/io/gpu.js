@@ -5,7 +5,13 @@ let devicePromise = null;
 const pipelines = new Map();
 
 async function open() {
-  const adapter = await navigator.gpu?.requestAdapter();
+  // Without a secure context (plain http, some file viewers) the API does not exist.
+  if (!navigator.gpu) throw new Error(window.isSecureContext ? 'errorGpuApi' : 'errorGpuContext');
+  // Some systems only offer the compatibility level or a software adapter.
+  let adapter = null;
+  for (const options of [{}, { featureLevel: 'compatibility' }, { forceFallbackAdapter: true }]) {
+    adapter ??= await navigator.gpu.requestAdapter(options);
+  }
   if (!adapter) throw new Error('errorGpu');
   const device = await adapter.requestDevice();
   device.lost.then(() => {

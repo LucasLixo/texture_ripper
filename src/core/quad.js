@@ -57,3 +57,11 @@ export function isParallelogram(quad) {
   const [a, b, c, d] = quad;
   return Math.abs(a.x + c.x - b.x - d.x) < 0.01 && Math.abs(a.y + c.y - b.y - d.y) < 0.01;
 }
+
+// Point of a quad at relative position (x, y) in its own frame: (0, 0) is the first corner,
+// (0.5, 0.5) the middle and (1, 1) the opposite corner.
+export function pointAt(quad, { x, y }) {
+  const top = add(quad[0], mul(sub(quad[1], quad[0]), x));
+  const bottom = add(quad[3], mul(sub(quad[2], quad[3]), x));
+  return add(top, mul(sub(bottom, top), y));
+}

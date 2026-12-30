@@ -20,7 +20,7 @@ import {
 } from './core/model.js';
 import { reorder } from './core/layers.js';
 import { pack } from './core/pack.js';
-import { angleOf, center, flipX, flipY, rectify, rotate, scale, sizeOf } from './core/quad.js';
+import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
 import { UV_FORMATS, fitRegion, readRegions } from './core/uv.js';
 import { FORMATS, encode } from './io/encode.js';
@@ -33,12 +33,14 @@ import { blendName, createLayersPanel } from './ui/layers_panel.js';
 import { LANGUAGES, setLanguage, t } from './ui/i18n.js';
 import { hidePopups, showPopup } from './ui/popup.js';
 import { createVirtualMouse } from './ui/virtual_mouse.js';
+import { createSplitter } from './ui/splitter.js';
 import { icons } from './ui/icons.js';
 import { createSourceView } from './ui/source_view.js';
 import { createFilterList } from './ui/filter_list.js';
 import { createMapPanel } from './ui/map_panel.js';
 import { bindNumber, showValue } from './ui/number_field.js';
 import { createShaderEditor } from './ui/shader_editor.js';
+import { createPreview } from './ui/preview.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -91,6 +93,10 @@ const ui = {
   // Side panel of the atlas: null, 'layers' or 'map' (UV regions).
   panel: null,
   regionId: null,
+  rulers: false,
+  // Pivot of rotations: relative position { x, y } or { free: point }.
+  anchor: { x: 0.5, y: 0.5 },
+  placingAnchor: false,
   uvFormat: 'json',
   format: 'png',
   quality: 92,
@@ -142,6 +148,20 @@ const layersPanel = createLayersPanel($('layers-panel'), app);
 const filterList = createFilterList($('filters'), app);
 const mapPanel = createMapPanel($('map-panel'), app);
 const editor = createShaderEditor($('editor'), app);
+const preview = createPreview($('preview'), app);
+for (const y of [0, 0.5, 1]) {
+  for (const x of [0, 0.5, 1]) {
+    const point = document.createElement('button');
+    point.dataset.anchor = `${x},${y}`;
+    point.addEventListener('click', () => {
+      ui.anchor = { x, y };
+      ui.placingAnchor = false;
+      hidePopups();
+      app.refresh();
+    });
+    $('anchor-grid').querySelector('.points').append(point);
+  }
+}
 app.editShader = (id) => editor.open(id);
 
 // Applies `change` to every selected output.
@@ -202,6 +222,11 @@ app.refresh = () => {
   show('brush', ui.brush);
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
+  $('rulers').classList.toggle('active', ui.rulers);
+  $('anchor').classList.toggle('active', ui.placingAnchor);
+  for (const point of document.querySelectorAll('[data-anchor]')) {
+    point.classList.toggle('active', point.dataset.anchor === `${ui.anchor.x},${ui.anchor.y}`);
+  }
   $('straight').classList.toggle('active', ui.boxing);
   $('distort').classList.toggle('active', ui.distort);
   const selected = [...ui.outputIds].map((id) => findOutput(doc, id).output);
@@ -216,6 +241,7 @@ app.refresh = () => {
   $('uv-format').textContent = UV_FORMATS[ui.uvFormat].label;
   $('layer-settings').disabled = !selected.length;
   $('layer-duplicate').disabled = !selected.length;
+  $('layer-delete').disabled = !selected.length;
   $('blend').textContent = blendName(selected[0]?.blend ?? 'source-over');
   const opacity = selected.length ? Math.round(selected[0].opacity * 100) : '';
   show('opacity', opacity);
@@ -334,7 +360,21 @@ const openPicker = (button, color, edit) => {
   colorPicker.open(color, box.left, box.bottom + 4, edit);
 };
 
+createSplitter(document.querySelector('main'), $('splitter'), $('split-center'), {
+  initial: prefs.get('split', 0.5),
+  save: (share) => prefs.set('split', share),
+});
+// Sensitivity of the mouse mode stick, in percent.
+const speed = $('pad-speed');
+speed.value = prefs.get('mouseSpeed', 100);
+const showSpeed = () => ($('pad-speed-value').textContent = `${speed.value}%`);
+speed.addEventListener('input', () => {
+  prefs.set('mouseSpeed', speed.value);
+  showSpeed();
+});
+showSpeed();
 const mouse = createVirtualMouse({
+  sensitivity: () => speed.value / 100,
   pad: $('pad'),
   stick: $('stick'),
   knob: $('knob'),
@@ -572,6 +612,24 @@ const actions = {
   layers: () => openPanel('layers'),
   map: () => openPanel('map'),
   'add-filter': () => chooseFilter(),
+  rulers: () => {
+    ui.rulers = !ui.rulers;
+    app.refresh();
+  },
+  'preview-open': () => preview.open(),
+  anchor: () => {
+    const box = $('anchor').getBoundingClientRect();
+    showPopup($('anchor-grid'), box.left, box.top - 200);
+  },
+  'anchor-free': () => {
+    ui.placingAnchor = true;
+    hidePopups();
+    app.refresh();
+  },
+  'rotate-left': () =>
+    store.change((doc) => atlasView.rotateBy(doc, ui.outputIds, () => -Math.PI / 2)),
+  'rotate-right': () =>
+    store.change((doc) => atlasView.rotateBy(doc, ui.outputIds, () => Math.PI / 2)),
   'region-auto': () =>
     store.change((doc) => {
       // One region around each output of the atlas.
@@ -622,6 +680,11 @@ const actions = {
     });
     ui.selectionId = null;
     app.pane = 'atlas';
+    app.refresh();
+  },
+  'layer-delete': () => {
+    store.change((doc) => removeLayers(doc, ui.outputIds));
+    ui.outputIds = new Set();
     app.refresh();
   },
   'layer-duplicate': () => {
@@ -697,8 +760,8 @@ for (const [id, key] of [
     return scale(quad, quad[0], sx, sy, angleOf(quad));
   });
 }
-onOutputs('output-angle', (quad, value) =>
-  rotate(quad, center(quad), (value * Math.PI) / 180 - angleOf(quad)),
+onNumber('output-angle', (doc, value) =>
+  atlasView.rotateBy(doc, ui.outputIds, (quad) => (value * Math.PI) / 180 - angleOf(quad)),
 );
 for (const [id, key] of [
   ['atlas-width', 'width'],
@@ -763,12 +826,18 @@ const shortcuts = {
   KeyB: 'paint',
   KeyL: 'layers',
   KeyU: 'map',
+  KeyV: 'preview-open',
+  KeyG: 'rulers',
   KeyM: 'mouse',
   KeyD: 'export-textures',
   KeyF: 'export-atlas',
   Digit0: 'fit',
 };
 window.addEventListener('keydown', (event) => {
+  if (preview.isOpen) {
+    if (event.code === 'Escape' || event.code === 'KeyV') preview.close();
+    return;
+  }
   if (editor.isOpen) {
     if (event.code === 'Escape') editor.close();
     return;

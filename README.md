@@ -73,6 +73,17 @@ Set how many **Outputs** each selection produces, and its texture size.
 Move, resize, rotate, flip or distort each output. Corners resize (hold Shift for free resize);
 the Distort button or Ctrl+drag moves a single corner. Auto pack arranges the outputs.
 
+Drag the divider between input and output to give one side more room; double click it or use its
+button to center it again. In mouse mode the **Speed** slider slows the cursor down.
+
+The part of a layer outside the atlas is shown faded, because it will not be exported. Rotate
+with the top handle, the angle field or the 90 degree buttons, around the anchor chosen in the
+anchor button: nine positions of the layer, or a free point.
+
+The ruler button (G) shows rulers. Drag from a ruler to create a guide, drag it back to remove
+it, or click the ruler corner to remove all; layers snap to guides. The preview button (V) shows
+the atlas full screen, cut as it will be exported.
+
 ### 3. Layers and painting
 
 - The layers button lists every layer to change order, blend mode, opacity and visibility, to
@@ -91,7 +102,8 @@ Filters apply in the order listed.
 
 **New custom shader** opens the editor with a WGSL template. Write an `effect()` function and
 press Apply; compile errors show their line and column. Shaders can be imported from and exported
-to `.wgsl` files. They need a browser with WebGPU.
+to `.wgsl` files. They need a browser with WebGPU. In Chrome or Brave on Linux it may have to be
+enabled in `chrome://flags/#enable-unsafe-webgpu` and `#enable-vulkan`.
 
 ```wgsl
 fn effect(uv: vec2f, color: vec4f) -> vec4f {
@@ -133,6 +145,8 @@ and use the background color instead. Blend modes apply to the atlas, not to sin
 | B / E                | Paint brush / eraser  |
 | L                    | Layers                |
 | U                    | UV map                |
+| V                    | Full screen preview   |
+| G                    | Rulers and guides     |
 | ] / [                | Layer up / down       |
 | P                    | Auto pack             |
 | F / D                | Save atlas / textures |

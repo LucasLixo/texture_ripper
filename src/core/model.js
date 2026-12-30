@@ -20,6 +20,8 @@ export const createDocument = () => ({
   // Custom WGSL filters and the UV regions of the atlas.
   shaders: [],
   regions: [],
+  // Ruler guide lines: { id, axis: 'x' | 'y', pos } in atlas pixels.
+  guides: [],
   atlas: { width: 1024, height: 1024, padding: 0, transparent: true, background: '#e0e0e0' },
 });
 
@@ -198,6 +200,12 @@ export function addRegion(doc, rect, name = `region_${doc.regions.length + 1}`) 
   const region = { id: newId(), name: uniqueName(doc, name), ...fitRegion(rect, doc.atlas) };
   doc.regions.push(region);
   return region;
+}
+
+export function addGuide(doc, axis, pos) {
+  const guide = { id: newId(), axis, pos };
+  doc.guides.push(guide);
+  return guide;
 }
 
 export function removeImage(doc, imageId) {

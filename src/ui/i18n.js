@@ -115,7 +115,6 @@ export const messages = {
     removeFilter: 'Remove filter',
     shaderOk: 'Shader compiled.',
     shaderFailed: 'Shader error: {reason}',
-    errorGpu: 'WebGPU is not available in this browser; custom shaders cannot run.',
     newRegion: 'New region',
     autoRegions: 'Regions from layers',
     regionName: 'Region name',
@@ -138,6 +137,21 @@ export const messages = {
     filter_blur: 'Blur',
     filter_sharpen: 'Sharpen',
     filter_pixelate: 'Pixelate',
+    preview: 'Full screen preview (V)',
+    rulers: 'Rulers and guides (G)',
+    anchor: 'Rotation anchor',
+    anchorFree: 'Place anchor freely',
+    rotateLeft: 'Rotate 90 degrees left',
+    rotateRight: 'Rotate 90 degrees right',
+    errorGpu:
+      'No GPU adapter for WebGPU. In Chrome or Brave (Linux) enable chrome://flags/#enable-unsafe-webgpu and #enable-vulkan, restart, and check chrome://gpu.',
+    errorGpuApi:
+      'This browser does not provide WebGPU. Update it, or enable chrome://flags/#enable-unsafe-webgpu.',
+    errorGpuContext: 'WebGPU needs a secure context: open the HTML file directly or through https.',
+    splitter: 'Drag to resize the panels (double click centers)',
+    splitCenter: 'Center divider',
+    mouseSpeed: 'Speed',
+    deleteLayer: 'Delete layer',
   },
   pt: {
     source: 'Origem',
@@ -252,8 +266,6 @@ export const messages = {
     removeFilter: 'Remover filtro',
     shaderOk: 'Shader compilado.',
     shaderFailed: 'Erro no shader: {reason}',
-    errorGpu:
-      'WebGPU n\u00e3o est\u00e1 dispon\u00edvel neste navegador; shaders personalizados n\u00e3o rodam.',
     newRegion: 'Nova regi\u00e3o',
     autoRegions: 'Regi\u00f5es a partir das camadas',
     regionName: 'Nome da regi\u00e3o',
@@ -276,6 +288,22 @@ export const messages = {
     filter_blur: 'Desfoque',
     filter_sharpen: 'Nitidez',
     filter_pixelate: 'Pixelar',
+    preview: 'Pr\u00e9-visualizar em tela cheia (V)',
+    rulers: 'R\u00e9guas e guias (G)',
+    anchor: '\u00c2ncora da rota\u00e7\u00e3o',
+    anchorFree: 'Posicionar \u00e2ncora livremente',
+    rotateLeft: 'Girar 90 graus \u00e0 esquerda',
+    rotateRight: 'Girar 90 graus \u00e0 direita',
+    errorGpu:
+      'Nenhum adaptador de GPU para WebGPU. No Chrome ou Brave (Linux) ative chrome://flags/#enable-unsafe-webgpu e #enable-vulkan, reinicie e confira chrome://gpu.',
+    errorGpuApi:
+      'Este navegador n\u00e3o oferece WebGPU. Atualize-o ou ative chrome://flags/#enable-unsafe-webgpu.',
+    errorGpuContext:
+      'WebGPU exige um contexto seguro: abra o arquivo HTML diretamente ou por https.',
+    splitter: 'Arraste para redimensionar os pain\u00e9is (duplo clique centraliza)',
+    splitCenter: 'Centralizar divis\u00f3ria',
+    mouseSpeed: 'Velocidade',
+    deleteLayer: 'Excluir camada',
   },
   es: {
     source: 'Origen',
@@ -390,8 +418,6 @@ export const messages = {
     removeFilter: 'Quitar filtro',
     shaderOk: 'Shader compilado.',
     shaderFailed: 'Error en el shader: {reason}',
-    errorGpu:
-      'WebGPU no est\u00e1 disponible en este navegador; los shaders personalizados no funcionan.',
     newRegion: 'Nueva regi\u00f3n',
     autoRegions: 'Regiones a partir de las capas',
     regionName: 'Nombre de la regi\u00f3n',
@@ -414,6 +440,22 @@ export const messages = {
     filter_blur: 'Desenfoque',
     filter_sharpen: 'Nitidez',
     filter_pixelate: 'Pixelar',
+    preview: 'Vista previa a pantalla completa (V)',
+    rulers: 'Reglas y gu\u00edas (G)',
+    anchor: 'Ancla de rotaci\u00f3n',
+    anchorFree: 'Colocar ancla libremente',
+    rotateLeft: 'Girar 90 grados a la izquierda',
+    rotateRight: 'Girar 90 grados a la derecha',
+    errorGpu:
+      'No hay adaptador de GPU para WebGPU. En Chrome o Brave (Linux) active chrome://flags/#enable-unsafe-webgpu y #enable-vulkan, reinicie y revise chrome://gpu.',
+    errorGpuApi:
+      'Este navegador no ofrece WebGPU. Actual\u00edcelo o active chrome://flags/#enable-unsafe-webgpu.',
+    errorGpuContext:
+      'WebGPU necesita un contexto seguro: abra el archivo HTML directamente o por https.',
+    splitter: 'Arrastre para redimensionar los paneles (doble clic centra)',
+    splitCenter: 'Centrar divisor',
+    mouseSpeed: 'Velocidad',
+    deleteLayer: 'Eliminar capa',
   },
 };
 

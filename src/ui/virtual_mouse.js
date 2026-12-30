@@ -1,9 +1,9 @@
 // Mouse mode for touch screens: an analog stick moves a cursor, buttons click with it.
-const SPEED = 900; // pixels per second at full deflection
+const SPEED = 900; // pixels per second at full deflection and 100% sensitivity
 const POINTER = 9999;
 const DOUBLE_CLICK = 400;
 
-export function createVirtualMouse({ pad, stick, knob, cursor, click, hold, menu }) {
+export function createVirtualMouse({ pad, stick, knob, cursor, click, hold, menu, sensitivity }) {
   const position = { x: innerWidth / 2, y: innerHeight / 3 };
   const tilt = { x: 0, y: 0 };
   let held = null;
@@ -37,8 +37,9 @@ export function createVirtualMouse({ pad, stick, knob, cursor, click, hold, menu
     last = now;
     // Squared response: fine control near the center, fast at the rim.
     const force = Math.hypot(tilt.x, tilt.y);
-    position.x += tilt.x * force * SPEED * seconds;
-    position.y += tilt.y * force * SPEED * seconds;
+    const distance = force * SPEED * sensitivity() * seconds;
+    position.x += tilt.x * distance;
+    position.y += tilt.y * distance;
     place();
     // Hovering matters too: the eraser outline follows the cursor.
     const target = held ?? under();

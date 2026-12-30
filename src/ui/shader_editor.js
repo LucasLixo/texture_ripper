@@ -1,4 +1,5 @@
 // Full screen text editor for custom WGSL filters, with import and export.
+import { tokenize } from '../core/highlight.js';
 import { addShader, removeShader } from '../core/model.js';
 import { SHADER_TEMPLATE } from '../core/shader.js';
 import { compile } from '../io/gpu.js';
@@ -13,6 +14,27 @@ export function createShaderEditor(root, app) {
   const status = $('#shader-status');
   const file = $('#shader-file');
   let shaderId = null;
+  const colored = $('#shader-highlight');
+
+  // The colored copy sits behind the transparent text of the textarea.
+  function scroll() {
+    colored.style.transform = `translate(${-code.scrollLeft}px, ${-code.scrollTop}px)`;
+  }
+
+  function highlight() {
+    colored.replaceChildren(
+      ...tokenize(code.value).map(({ type, text }) => {
+        if (!type) return text;
+        const span = document.createElement('span');
+        span.className = `token-${type}`;
+        span.textContent = text;
+        return span;
+      }),
+    );
+    scroll();
+  }
+  code.addEventListener('input', highlight);
+  code.addEventListener('scroll', scroll);
 
   const find = () => store.doc.shaders.find((shader) => shader.id === shaderId);
 
@@ -21,6 +43,7 @@ export function createShaderEditor(root, app) {
     const shader = find();
     name.value = shader.name;
     code.value = shader.code;
+    highlight();
     status.textContent = '';
     root.hidden = false;
     check(shader.code);
@@ -76,6 +99,7 @@ export function createShaderEditor(root, app) {
     if (event.key !== 'Tab' || event.shiftKey) return;
     event.preventDefault();
     code.setRangeText('  ', code.selectionStart, code.selectionEnd, 'end');
+    highlight();
   });
 
   // Importing fills the open editor, or creates a shader when the editor is closed.
@@ -90,6 +114,7 @@ export function createShaderEditor(root, app) {
     else {
       name.value = title;
       code.value = source;
+      highlight();
       await actions['shader-apply']();
     }
     onImport = null;

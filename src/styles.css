@@ -22,12 +22,38 @@ body {
 }
 main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--left, 1fr)) 8px minmax(0, var(--right, 1fr));
   grid-template-rows: 100%;
-  gap: 2px;
   flex: 1;
   min-height: 0;
   background: #000;
+}
+#splitter {
+  position: relative;
+  z-index: 1;
+  background: #000;
+  cursor: col-resize;
+  touch-action: none;
+}
+#splitter:hover,
+#splitter:focus-visible {
+  background: #1a5fb4;
+}
+/* A finger needs a wider area than the visible line. */
+@media (pointer: coarse) {
+  #splitter::before {
+    content: '';
+    position: absolute;
+    inset: 0 -6px;
+  }
+}
+#split-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  padding: 4px;
+  min-width: 0;
 }
 section {
   display: flex;
@@ -254,20 +280,65 @@ fieldset:disabled {
   width: auto;
   min-width: 0;
 }
-#shader-code {
+.code-area {
+  position: relative;
   flex: 1;
   min-height: 0;
-  resize: none;
-  padding: 8px;
-  font:
-    13px/1.5 ui-monospace,
-    monospace;
-  color: inherit;
   background: #111;
   border: 1px solid #5f6368;
   border-radius: 4px;
+}
+/* Both layers must lay out the text identically. */
+.code-area pre,
+#shader-code {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 8px;
+  border: 0;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: normal;
   tab-size: 2;
   white-space: pre;
+  overflow-wrap: normal;
+}
+.code-area pre {
+  overflow: hidden;
+  color: #e8eaed;
+  pointer-events: none;
+}
+.code-area code {
+  display: block;
+  font: inherit;
+}
+#shader-code {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  color: transparent;
+  caret-color: #fff;
+  background: transparent;
+}
+.token-comment {
+  color: #7f848e;
+}
+.token-keyword {
+  color: #c58af9;
+}
+.token-type {
+  color: #78d9ec;
+}
+.token-number {
+  color: #fcad70;
+}
+.token-attribute {
+  color: #fdd663;
+}
+.token-call {
+  color: #8ab4f8;
 }
 #shader-status {
   margin: 0;
@@ -296,6 +367,50 @@ fieldset:disabled {
 #layers-panel .name canvas {
   background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 0 0 / 10px 10px;
   border-radius: 2px;
+}
+#anchor-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: #2b2c2f;
+  border: 1px solid #5f6368;
+  border-radius: 6px;
+}
+.points {
+  display: grid;
+  grid-template-columns: repeat(3, 40px);
+  grid-auto-rows: 40px;
+  gap: 4px;
+  justify-content: center;
+}
+.points button {
+  justify-content: center;
+}
+.points button::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#preview {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: #000;
+}
+#preview canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#preview button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 #hint {
   position: absolute;
@@ -439,6 +554,7 @@ svg {
 }
 #pad {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 12px;
@@ -446,6 +562,20 @@ svg {
   background: #2b2c2f;
   border-top: 2px solid #000;
   user-select: none;
+}
+#pad .speed {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+}
+#pad .speed input {
+  flex: 1;
+  min-width: 0;
+}
+#pad-speed-value {
+  width: 3.5em;
+  text-align: right;
 }
 #pad button {
   flex: 1;
@@ -496,6 +626,9 @@ svg {
   main {
     grid-template-columns: minmax(0, 1fr);
   }
+  #splitter {
+    display: none;
+  }
   body[data-tab='source'] #atlas-section,
   body[data-tab='atlas'] #source-section {
     display: none;
@@ -545,10 +678,20 @@ svg {
   .mouse-mode #pad {
     grid-area: pad;
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 6px;
     padding: 6px;
     border-top: 0;
     border-left: 2px solid #000;
+  }
+  .mouse-mode #pad .speed {
+    flex: none;
+    flex-wrap: wrap;
+    width: 100%;
+    font-size: 12px;
+  }
+  .mouse-mode #pad .speed input {
+    flex-basis: 100%;
   }
   .mouse-mode #stick {
     width: min(120px, 34vh);

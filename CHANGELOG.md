@@ -17,11 +17,15 @@ First release of the rewrite, built as a single offline HTML file.
 - Perspective selections with curved edges, straight rectangles and four point drawing.
 - Several outputs per selection, with move, resize, rotate, flip and corner distortion.
 - Atlas layers: order, visibility, opacity, blend modes (including add, subtract and divide),
-  duplicates and empty paint layers.
+  duplicates, deletion and empty paint layers.
 - Color brush and eraser; color picker with eyedropper and color codes (HEX, RGB, RGBA, HSL).
-- Standard filters per layer and custom WGSL filters (WebGPU) with editor, import and export.
+- Standard filters per layer and custom WGSL filters (WebGPU) with a syntax highlighted editor,
+  import and export.
 - UV region map with metadata export (JSON, TexturePacker, Sparrow XML, libGDX, CSV, CSS) and
   import (JSON, XML, CSV).
+- Full screen preview, rulers with guides, rotation anchors and faded display of what falls
+  outside the atlas.
+- Draggable divider between input and output, and adjustable mouse mode speed.
 - Export of the atlas or a ZIP of textures as PNG, JPEG, WebP, TIFF or BMP.
 - Zoom indicator, camera tools, image focus and right button panning.
 - Mobile layout with tabs, pinch zoom and mouse mode with an analog stick.

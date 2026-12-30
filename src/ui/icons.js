@@ -55,8 +55,22 @@ import map_icon from '@material-design-icons/svg/filled/map.svg';
 import play_arrow from '@material-design-icons/svg/filled/play_arrow.svg';
 import upload_file from '@material-design-icons/svg/filled/upload_file.svg';
 
+import control_camera from '@material-design-icons/svg/filled/control_camera.svg';
+import fullscreen from '@material-design-icons/svg/filled/fullscreen.svg';
+import rotate_left from '@material-design-icons/svg/filled/rotate_left.svg';
+import rotate_right from '@material-design-icons/svg/filled/rotate_right.svg';
+import straighten from '@material-design-icons/svg/filled/straighten.svg';
+
+import align_horizontal_center from '@material-design-icons/svg/filled/align_horizontal_center.svg';
+
 export const icons = {
   add_photo_alternate,
+  align_horizontal_center,
+  control_camera,
+  fullscreen,
+  rotate_left,
+  rotate_right,
+  straighten,
   auto_awesome_mosaic,
   auto_fix_high,
   close,

@@ -999,6 +999,12 @@ await page.fill(
 await page.fill('#shader-name', 'Swap');
 await page.click('#shader-apply');
 await page.waitForSelector('#shader-status:has-text("Shader compiled.")');
+// Syntax colors follow the text.
+assert.equal(await page.locator('#shader-highlight .token-keyword').first().textContent(), 'fn');
+assert.equal(
+  await page.locator('#shader-highlight').textContent(),
+  await page.inputValue('#shader-code'),
+);
 const exported = await save('#shader-export');
 assert.match(exported.toString(), /color\.b, color\.r/);
 await page.screenshot({ path: 'dist/screenshot_shader.png' });
@@ -1030,6 +1036,17 @@ assert.equal(await page.inputValue('#shader-name'), 'blue');
 await page.click('#shader-close');
 await page.waitForTimeout(500);
 isColor(await probe(), [0, 0, 255, 255]);
+// A selected layer can be deleted from the panel, without a keyboard.
+await page.click('#layer-duplicate');
+const rowCount = () => page.locator('#layers-panel ol li').count();
+const both = await rowCount();
+await page.click('#layer-delete');
+assert.equal(await rowCount(), both - 1);
+assert.equal(await page.isDisabled('#layer-delete'), true);
+await page.click('#undo'); // deletion
+await page.click('#undo'); // duplication
+assert.equal(await rowCount(), 1);
+await page.locator('#layers-panel li .name').nth(0).click();
 // The layer thumbnail shows the filtered result.
 const thumb = await page
   .locator('#layers-panel li .name canvas')
@@ -1091,6 +1108,158 @@ for (const size of [
 }
 await page.setViewportSize({ width: 1400, height: 800 });
 await page.click('#map');
+
+// Outside the atlas, rotation anchor, rulers with guides and the full screen preview.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+await page.click('#rectangle');
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+const desk = await page.locator('#atlas').boundingBox();
+const z7 = (Math.min(desk.width, desk.height) / 64) * 0.92;
+const on7 = (x, y) => [
+  desk.x + desk.width / 2 + (x - 32) * z7,
+  desk.y + desk.height / 2 + (y - 32) * z7,
+];
+const screen7 = (x, y) =>
+  page.evaluate(
+    ([px, py]) => {
+      const canvas = document.querySelector('#atlas');
+      const box = canvas.getBoundingClientRect();
+      const r = window.devicePixelRatio;
+      return [
+        ...canvas.getContext('2d').getImageData((px - box.left) * r, (py - box.top) * r, 1, 1).data,
+      ];
+    },
+    on7(x, y),
+  );
+await page.mouse.click(...on7(16, 16));
+await page.mouse.move(...on7(16, 16));
+await page.mouse.down();
+await page.mouse.move(...on7(56, 16), { steps: 4 });
+await page.mouse.up();
+await page.keyboard.press('Escape');
+const inner = await screen7(52, 24);
+const outer = await screen7(68, 24);
+isColor(inner, [255, 0, 0, 255]);
+assert.ok(outer[3] > 40 && outer[3] < 120, `faded outside the atlas: ${outer}`);
+const cut = await inspect(await save('#export-atlas'), [[52, 24]]);
+assert.deepEqual(cut.size, [64, 64]);
+
+// Rotating about the top left anchor moves the layer around that corner.
+await page.mouse.click(...on7(52, 8));
+await fill('#output-width', 16);
+await fill('#output-height', 8);
+const boxOf = async () => {
+  await page.click('#map');
+  await page.click('#region-auto');
+  await page.locator('#map-panel li button').last().click();
+  const values = [];
+  for (const key of ['x', 'y', 'w', 'h'])
+    values.push(Number(await page.inputValue(`#region-${key}`)));
+  await page.click('#undo'); // drops the helper region, keeping history clean
+  await page.click('#map');
+  return values;
+};
+await page.mouse.click(...on7(45, 4));
+const start = await boxOf();
+await page.mouse.click(...on7(start[0] + 4, start[1] + 4));
+await page.click('#anchor');
+await inside('#anchor-grid');
+await page.click('[data-anchor="0,0"]');
+await page.click('#rotate-right');
+const turned = await boxOf();
+assert.deepEqual(turned, [start[0] - 8, start[1], 8, 16]);
+await page.click('#undo');
+
+// A free anchor can be placed anywhere.
+await page.mouse.click(...on7(start[0] + 4, start[1] + 4));
+await page.click('#anchor');
+await page.click('#anchor-free');
+await page.mouse.click(...on7(32, 32));
+await page.click('#rotate-right');
+assert.notDeepEqual(await boxOf(), start);
+await page.click('#undo');
+
+// Guides are dragged out of the rulers, snap layers and are removed by dragging back.
+await page.click('#rulers');
+const guides = async () => {
+  const lines = await page.evaluate(() => {
+    const canvas = document.querySelector('#atlas');
+    return canvas.getContext('2d').getImageData(canvas.width - 3, 0, 1, canvas.height).data;
+  });
+  return Object.values(lines).filter((v, i, all) => i % 4 === 0 && v === 0 && all[i + 1] === 229)
+    .length;
+};
+const before7 = await guides();
+await page.mouse.move(desk.x + desk.width / 2, desk.y + 5);
+await page.mouse.down();
+await page.mouse.move(...on7(20, 40), { steps: 4 });
+await page.mouse.up();
+assert.ok((await guides()) > before7, 'guide drawn');
+await page.screenshot({ path: 'dist/screenshot_rulers.png' });
+await page.mouse.move(...on7(4, 40));
+await page.mouse.down();
+await page.mouse.move(desk.x + desk.width / 2, desk.y + 5, { steps: 4 });
+await page.mouse.up();
+assert.equal(await guides(), before7, 'guide removed');
+await page.click('#rulers');
+
+await page.click('#preview-open');
+await page.waitForTimeout(400);
+assert.equal(await page.isVisible('#preview'), true);
+await inside('#preview button');
+await page.screenshot({ path: 'dist/screenshot_preview.png' });
+await page.click('#preview button');
+assert.equal(await page.isVisible('#preview'), false);
+
+// The divider resizes the panels, snaps back to the center and is remembered.
+const widths = () =>
+  page.evaluate(() =>
+    ['#source-section', '#atlas-section'].map((s) => document.querySelector(s).offsetWidth),
+  );
+const centered = await widths();
+assert.ok(Math.abs(centered[0] - centered[1]) <= 1);
+assert.equal(await page.isVisible('#split-center'), false);
+const bar = await page.locator('#splitter').boundingBox();
+await page.mouse.move(bar.x + 4, bar.y + 100);
+await page.mouse.down();
+await page.mouse.move(400, bar.y + 100, { steps: 4 });
+await page.mouse.up();
+const moved = await widths();
+assert.ok(moved[0] < 410 && moved[1] > 980, `resized: ${moved}`);
+await page.reload();
+assert.deepEqual(await widths(), moved);
+await page.click('#split-center');
+assert.deepEqual(await widths(), centered);
+await page.focus('#splitter');
+await page.keyboard.press('ArrowRight');
+assert.ok((await widths())[0] > centered[0]);
+await page.keyboard.press('Home');
+assert.deepEqual(await widths(), centered);
+
+// The mouse mode cursor speed is adjustable.
+await page.click('#mouse');
+const travel = async (percent) => {
+  await page.fill('#pad-speed', String(percent));
+  const at = () => page.locator('#cursor').evaluate((c) => c.getBoundingClientRect().x);
+  const stick = await page.locator('#stick').boundingBox();
+  const from = await at();
+  await page.mouse.move(stick.x + stick.width / 2, stick.y + stick.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stick.x + (percent > 50 ? 4 : stick.width - 4), stick.y + stick.height / 2);
+  await page.waitForTimeout(250);
+  await page.mouse.up();
+  return Math.abs((await at()) - from);
+};
+const slow = await travel(20);
+const fast = await travel(100);
+assert.ok(fast > slow * 2, `slow ${slow}, fast ${fast}`);
+assert.equal(await page.textContent('#pad-speed-value'), '100%');
+await page.screenshot({ path: 'dist/screenshot_pad.png' });
+await page.click('#mouse');
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

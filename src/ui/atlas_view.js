@@ -15,6 +15,7 @@ import { findOutput } from '../core/model.js';
 import {
   angleOf,
   center,
+  pointAt,
   flipX,
   flipY,
   isParallelogram,
@@ -30,6 +31,8 @@ import { paintedTexture } from '../io/paint.js';
 import { drawLayer, renderAtlas } from '../io/render.js';
 import { t } from './i18n.js';
 import { createRegionsTool } from './regions_tool.js';
+import { createRulers } from './rulers.js';
+import { addGuide } from '../core/model.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
 const ROTATE_OFFSET = 26;
@@ -147,6 +150,49 @@ export function createAtlasView(canvas, app) {
   }
 
   const regions = createRegionsTool(app);
+  const rulers = createRulers(app);
+
+  // Pivot of rotations: a place relative to the selection, or a free point of the atlas.
+  const anchorOf = (frame) => (ui.anchor.free ? ui.anchor.free : pointAt(frame, ui.anchor));
+
+  const exceeds = ({ output }) => {
+    const box = bounds(output.quad);
+    const { width, height } = store.doc.atlas;
+    return (
+      box.x < -0.5 || box.y < -0.5 || box.x + box.w > width + 0.5 || box.y + box.h > height + 0.5
+    );
+  };
+
+  // The part of the layers outside the atlas, faded: it will not be exported.
+  function drawOutside(context, items, options) {
+    const { width, height } = store.doc.atlas;
+    context.save();
+    context.beginPath();
+    context.rect(-1e6, -1e6, 2e6, 2e6);
+    context.rect(0, 0, width, height);
+    context.clip('evenodd');
+    for (const item of items) {
+      const { quad, opacity } = item.output;
+      const faded = { quad, opacity: opacity * 0.3, blend: 'source-over' };
+      drawLayer(context, textures.layer(item, store.doc, options), faded);
+    }
+    context.restore();
+  }
+
+  function drawAnchor(context, p) {
+    context.lineWidth = 3;
+    for (const color of ['#000', '#fff']) {
+      context.strokeStyle = color;
+      context.beginPath();
+      context.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      context.moveTo(p.x - 11, p.y);
+      context.lineTo(p.x + 11, p.y);
+      context.moveTo(p.x, p.y - 11);
+      context.lineTo(p.x, p.y + 11);
+      context.stroke();
+      context.lineWidth = 1;
+    }
+  }
 
   function draw(context, viewport) {
     app.showZoom('atlas', viewport.scale);
@@ -160,6 +206,12 @@ export function createAtlasView(canvas, app) {
     context.fillRect(0, 0, atlas.width, atlas.height);
     const stale = { stale: app.dragging };
     const visible = visibleLayers(store.doc);
+    const outside = visible.filter(exceeds);
+    if (outside.length) drawOutside(context, outside, stale);
+    context.save();
+    context.beginPath();
+    context.rect(0, 0, atlas.width, atlas.height);
+    context.clip();
     if (visible.some(({ output }) => output.blend !== 'source-over')) {
       // Blend modes must not see the checkerboard: compose the atlas apart, as exported.
       context.drawImage(compose(visible, stale), 0, 0);
@@ -173,9 +225,17 @@ export function createAtlasView(canvas, app) {
         } else drawLayer(context, texture, output);
       }
     }
+    context.restore();
+    if (outside.length) {
+      // Outline of the limit, visible even under the layers that cross it.
+      context.lineWidth = 1 / viewport.scale;
+      context.strokeStyle = '#f28b82';
+      context.strokeRect(0, 0, atlas.width, atlas.height);
+    }
     viewport.useScreen();
     if (ui.panel === 'map') {
       regions.draw(context, viewport);
+      rulers.draw(context, viewport);
       return;
     }
     if (brushing() && hover) {
@@ -206,6 +266,7 @@ export function createAtlasView(canvas, app) {
       context.stroke();
       points.forEach((p) => drawHandle(context, p, ui.distort ? '#ff8844' : '#3bbdff'));
       drawHandle(context, rotateHandle(frame), '#14fca9');
+      drawAnchor(context, viewport.toScreen(anchorOf(frame)));
     }
     if (guides) {
       context.strokeStyle = '#00a1ff';
@@ -224,6 +285,7 @@ export function createAtlasView(canvas, app) {
       context.stroke();
       context.setLineDash([]);
     }
+    rulers.draw(context, viewport);
     if (marquee) {
       const a = viewport.toScreen(marquee);
       context.fillStyle = 'rgba(0, 120, 255, 0.25)';
@@ -266,6 +328,7 @@ export function createAtlasView(canvas, app) {
       ...visibleLayers(store.doc)
         .filter((item) => !ui.outputIds.has(item.output.id))
         .map((item) => bounds(item.output.quad)),
+      ...rulers.boxes(),
     ];
     let shift = { x: 0, y: 0 };
     return edit((quad, world, event) => {
@@ -278,7 +341,7 @@ export function createAtlasView(canvas, app) {
   }
 
   function rotateDrag(frame, start) {
-    const pivot = center(frame);
+    const pivot = anchorOf(frame);
     const base = angleOf(frame);
     const from = Math.atan2(start.y - pivot.y, start.x - pivot.x);
     return edit((quad, world) => {
@@ -316,6 +379,21 @@ export function createAtlasView(canvas, app) {
       const next = quad.map((p, i) => (i === corner ? { x: world.x, y: world.y } : p));
       return isConvex(next) ? next : null;
     });
+  }
+
+  // Free anchor: the next press places the pivot, which can be dragged until release.
+  function anchorDrag(world) {
+    ui.anchor = { free: world };
+    app.refresh();
+    return {
+      move(next) {
+        ui.anchor = { free: next };
+      },
+      up() {
+        ui.placingAnchor = false;
+        app.refresh();
+      },
+    };
   }
 
   function marqueeDrag(start) {
@@ -406,7 +484,14 @@ export function createAtlasView(canvas, app) {
   function press(world, screen, event) {
     app.pane = 'atlas';
     if (ui.picking) return { up: () => app.pickColor(pick(world)) };
-    if (ui.panel === 'map') return regions.press(world, screen, view);
+    if (ui.placingAnchor) return anchorDrag(world);
+    // Rulers and their corner come first, then the handles, guides and layers.
+    if (ui.rulers && (screen.x < 20 || screen.y < 20)) {
+      return rulers.press(world, screen, view, addGuide);
+    }
+    if (ui.panel === 'map') {
+      return rulers.press(world, screen, view, addGuide) ?? regions.press(world, screen, view);
+    }
     if (brushing()) {
       hover = world;
       if (selected().some(({ output }) => output.hidden)) {
@@ -431,6 +516,8 @@ export function createAtlasView(canvas, app) {
         return resizeDrag(frame, corner);
       }
     }
+    const guide = rulers.press(world, screen, view, addGuide);
+    if (guide) return guide;
     const hit = outputAt(world);
     if (!hit) {
       ui.outputIds = new Set();
@@ -490,6 +577,13 @@ export function createAtlasView(canvas, app) {
 
   const api = {
     invalidate: view.invalidate,
+    // Turns each selected output around its own anchor. `angle` gives the radians for a quad.
+    rotateBy(doc, ids, angle) {
+      for (const id of ids) {
+        const { output } = findOutput(doc, id);
+        output.quad = rotate(output.quad, anchorOf(output.quad), angle(output.quad));
+      }
+    },
     fit: () => view.fit({ x: 0, y: 0, w: store.doc.atlas.width, h: store.doc.atlas.height }),
     apply(transform) {
       store.change(() => {
