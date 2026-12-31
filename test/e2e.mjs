@@ -1556,6 +1556,9 @@ await fill('#output-width', 80);
 assert.deepEqual(await outputSize(), ['80', '20']);
 await fill('#output-height', 40);
 assert.deepEqual(await outputSize(), ['160', '40']);
+// Locked, it also keeps its size when the input selection changes.
+await fill('#texture-width', 20);
+assert.deepEqual(await outputSize(), ['160', '40']);
 await page.click('#lock-size');
 await fill('#output-width', 50);
 assert.deepEqual(await outputSize(), ['50', '40']);

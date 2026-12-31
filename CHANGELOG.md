@@ -33,7 +33,7 @@ First release of the rewrite, built as a single offline HTML file.
   keep the proportions of their selection.
 - Text and shape layers (rectangle, rounded, ellipse, triangle, star, line) with color and
   outline.
-- Lock to keep the proportions of an output.
+- Lock per layer to keep the proportions of an output, also when its selection changes.
 - UV region fields can each be linked to a layer.
 - Packing that resizes the atlas and keeps the layer sizes.
 - Layers can be renamed.

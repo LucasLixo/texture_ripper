@@ -116,8 +116,6 @@ const ui = {
   panel: null,
   regionId: null,
   rulers: false,
-  // Width and height of outputs change together.
-  lockSize: false,
   // Guides follow the pointer slowly, for exact positions.
   precise: false,
   // Pivot of rotations: relative position { x, y } or { free: point }.
@@ -258,8 +256,11 @@ app.refresh = () => {
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
   $('rulers').classList.toggle('active', ui.rulers);
-  $('lock-size').classList.toggle('active', ui.lockSize);
-  const lockIcon = ui.lockSize ? 'lock' : 'lock_open';
+  // Lit when every selected output is locked.
+  const locked =
+    ui.outputIds.size > 0 && [...ui.outputIds].every((id) => findOutput(doc, id).output.locked);
+  $('lock-size').classList.toggle('active', locked);
+  const lockIcon = locked ? 'lock' : 'lock_open';
   if ($('lock-size').dataset.icon !== lockIcon) {
     $('lock-size').dataset.icon = lockIcon;
     $('lock-size').innerHTML = icons[lockIcon];
@@ -549,16 +550,7 @@ async function replaceWith(file) {
   sourceView.fit();
 }
 
-const SETTINGS = [
-  'lockSize',
-  'format',
-  'quality',
-  'uvFormat',
-  'rulers',
-  'anchor',
-  'brush',
-  'color',
-];
+const SETTINGS = ['format', 'quality', 'uvFormat', 'rulers', 'anchor', 'brush', 'color'];
 
 async function saveProject() {
   const settings = Object.fromEntries(SETTINGS.map((key) => [key, ui[key]]));
@@ -938,8 +930,11 @@ const actions = {
     app.refresh();
   },
   'lock-size': () => {
-    ui.lockSize = !ui.lockSize;
-    app.refresh();
+    const outputs = (doc) => [...ui.outputIds].map((id) => findOutput(doc, id).output);
+    const locked = !outputs(store.doc).every((output) => output.locked);
+    store.change((doc) => {
+      for (const output of outputs(doc)) output.locked = locked;
+    });
   },
   'ruler-precision': () => {
     ui.precise = !ui.precise;
@@ -1127,7 +1122,7 @@ const onOutputs = (id, transform) =>
   onNumber(id, (doc, value) => {
     for (const outputId of ui.outputIds) {
       const { output } = findOutput(doc, outputId);
-      output.quad = transform(output.quad, value);
+      output.quad = transform(output.quad, value, output);
     }
   });
 
@@ -1135,10 +1130,10 @@ for (const [id, key] of [
   ['output-width', 'w'],
   ['output-height', 'h'],
 ]) {
-  onOutputs(id, (quad, value) => {
+  onOutputs(id, (quad, value, { locked }) => {
     const factor = Math.max(1, value) / sizeOf(quad)[key];
     // Locked, the other side follows by the same factor.
-    const [sx, sy] = ui.lockSize ? [factor, factor] : key === 'w' ? [factor, 1] : [1, factor];
+    const [sx, sy] = locked ? [factor, factor] : key === 'w' ? [factor, 1] : [1, factor];
     return scale(quad, quad[0], sx, sy, angleOf(quad));
   });
 }

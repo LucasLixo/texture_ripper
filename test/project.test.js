@@ -185,3 +185,18 @@ test('automatic mapping follows the layers and never doubles a region', () => {
   syncDocument(doc, nameOf);
   assert.deepEqual(doc.regions, [manual]);
 });
+
+test('a locked output is not reshaped by its selection', () => {
+  const doc = createDocument();
+  const image = addImage(doc, 'a.png', 100, 100);
+  const selection = addSelection(doc, image.id, rectQuad(0, 0, 20, 20));
+  const [output] = selection.outputs;
+  output.locked = true;
+  const before = structuredClone(output.quad);
+  selection.corners = rectQuad(0, 0, 40, 10);
+  syncOutputs(doc);
+  assert.deepEqual(output.quad, before);
+  output.locked = false;
+  syncOutputs(doc);
+  assert.deepEqual(output.quad, before, 'unlocking later does not reshape it either');
+});

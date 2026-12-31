@@ -384,7 +384,10 @@ export function syncOutputs(doc) {
     const old = selection.fitted;
     selection.fitted = size;
     if (!old || (old.w === size.w && old.h === size.h)) continue;
-    for (const output of selection.outputs) output.quad = followShape(output.quad, old, size);
+    // A locked output keeps its size and distortion.
+    for (const output of selection.outputs) {
+      if (!output.locked) output.quad = followShape(output.quad, old, size);
+    }
   }
 }
 
