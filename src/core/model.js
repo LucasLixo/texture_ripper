@@ -279,6 +279,9 @@ export function adoptDocument(saved) {
       if (filter.shader !== undefined) filter.shader = moved(filter.shader);
     }
   }
+  for (const region of doc.regions) {
+    for (const [field, id] of Object.entries(region.links ?? {})) region.links[field] = moved(id);
+  }
   lastId = base + top;
   return { doc, idOf: (savedId) => savedId + base };
 }
@@ -308,6 +311,29 @@ export function syncOutputs(doc) {
     if (!old || (old.w === size.w && old.h === size.h)) continue;
     for (const output of selection.outputs) output.quad = followShape(output.quad, old, size);
   }
+}
+
+// A region field linked to a layer takes the value of its bounding box. `links` holds one
+// layer id per field: { x, y, w, h }, each optional.
+export function syncRegions(doc) {
+  const boxes = new Map(allOutputs(doc).map(({ output }) => [output.id, bounds(output.quad)]));
+  for (const region of doc.regions) {
+    if (!region.links) continue;
+    const next = { ...region };
+    for (const [field, id] of Object.entries(region.links)) {
+      const box = boxes.get(id);
+      // The link goes away with its layer; the value stays.
+      if (box) next[field] = box[field];
+      else delete region.links[field];
+    }
+    Object.assign(region, fitRegion(next, doc.atlas));
+  }
+}
+
+// Keeps everything that follows something else up to date.
+export function syncDocument(doc) {
+  syncOutputs(doc);
+  syncRegions(doc);
 }
 
 export function removeImage(doc, imageId) {

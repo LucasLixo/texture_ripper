@@ -127,7 +127,8 @@ fn effect(uv: vec2f, color: vec4f) -> vec4f {
 
 The map button (U) switches the atlas to region editing: drag to create a region, drag it to move,
 drag its corners to resize, or create one region per output. Regions snap to the edges of the
-layers. Metadata can be exported as JSON (normalized UV), TexturePacker JSON, Sparrow / Starling
+layers. Each of X, Y, width and height can be linked to a layer (the link button next to the
+field), so the region follows it. Metadata can be exported as JSON (normalized UV), TexturePacker JSON, Sparrow / Starling
 XML, libGDX atlas, CSV or CSS sprites, and imported from JSON, XML or CSV.
 
 ### 6. Export

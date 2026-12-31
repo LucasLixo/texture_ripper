@@ -1560,6 +1560,51 @@ await page.click('#lock-size');
 await fill('#output-width', 50);
 assert.deepEqual(await outputSize(), ['50', '40']);
 
+// Layers can be renamed; an empty name brings the automatic one back.
+await page.click('#layers');
+await page.locator('#layers-panel li .name').first().click();
+assert.equal(await page.getAttribute('#layer-name', 'placeholder'), '1.1 red.png');
+await page.fill('#layer-name', 'Door');
+await page.press('#layer-name', 'Enter');
+assert.equal(await page.locator('#layers-panel li .name').first().textContent(), 'Door');
+await page.click('#undo');
+assert.equal(await page.locator('#layers-panel li .name').first().textContent(), '1.1 red.png');
+await page.click('#layers');
+
+// Region fields can each be linked to a layer.
+await page.click('#map');
+await page.click('#region-add');
+await page.click('#region-link-w');
+await inside('#menu');
+await page.click('#menu button >> text="1.1 red.png"');
+assert.equal(await page.inputValue('#region-w'), '50');
+assert.equal(await page.isDisabled('#region-w'), true);
+assert.equal(await page.isDisabled('#region-h'), false);
+await page.click('#region-link-all');
+await page.click('#menu button >> text="1.1 red.png"');
+assert.equal(await page.inputValue('#region-h'), '40');
+await page.click('#map');
+await page.mouse.click(paper11.x + 2, paper11.y + 2);
+await page.mouse.move(paper11.x + 2, paper11.y + 2);
+await page.mouse.down();
+await page.mouse.move(paper11.x + paper11.width - 2, paper11.y + paper11.height - 2, { steps: 3 });
+await page.mouse.up();
+await fill('#output-width', 70);
+await page.click('#map');
+await page.locator('#map-panel li button').first().click();
+assert.equal(await page.inputValue('#region-w'), '70', 'follows the layer');
+await page.click('#region-link-x');
+await page.click('#menu button >> text="No link"');
+assert.equal(await page.isDisabled('#region-x'), false);
+await inside('#map-panel');
+await page.screenshot({ path: 'dist/screenshot_links.png' });
+await page.click('#map');
+
+// Packing that resizes the atlas leaves the layers at their size.
+await page.click('#pack-resize');
+assert.equal(await page.inputValue('#atlas-width'), '70');
+assert.equal(await page.inputValue('#atlas-height'), '40');
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

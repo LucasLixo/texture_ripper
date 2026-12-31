@@ -117,6 +117,7 @@
             ><span data-i18n="padding"></span> <input id="padding" type="text" autocomplete="off"
           /></label>
           <button id="pack" data-icon="dashboard" data-i18n-title="pack"></button>
+          <button id="pack-resize" data-icon="aspect_ratio" data-i18n-title="packResize"></button>
           <button id="rulers" data-icon="straighten" data-i18n-title="rulers"></button>
           <button
             id="ruler-precision"
@@ -154,6 +155,13 @@
               ></button>
               <button id="layer-delete" data-icon="delete" data-i18n-title="deleteLayer"></button>
             </div>
+            <input
+              id="layer-name"
+              type="text"
+              autocomplete="off"
+              data-i18n-title="layerName"
+              disabled
+            />
             <fieldset id="content-settings" hidden>
               <textarea id="content-text" rows="2" data-i18n-title="textContent"></textarea>
               <div class="content-row">
@@ -221,17 +229,22 @@
             <fieldset id="region-settings" disabled>
               <input id="region-name" type="text" autocomplete="off" data-i18n-title="regionName" />
               <div class="rect">
-                <label>X <input id="region-x" type="text" autocomplete="off" /></label>
-                <label>Y <input id="region-y" type="text" autocomplete="off" /></label>
-                <label
-                  ><span data-i18n="width"></span>
-                  <input id="region-w" type="text" autocomplete="off"
-                /></label>
-                <label
-                  ><span data-i18n="height"></span>
-                  <input id="region-h" type="text" autocomplete="off"
-                /></label>
+                <label for="region-x">X</label>
+                <input id="region-x" type="text" autocomplete="off" />
+                <button id="region-link-x" data-icon="link" data-i18n-title="linkLayer"></button>
+                <label for="region-y">Y</label>
+                <input id="region-y" type="text" autocomplete="off" />
+                <button id="region-link-y" data-icon="link" data-i18n-title="linkLayer"></button>
+                <label for="region-w"><span data-i18n="width"></span></label>
+                <input id="region-w" type="text" autocomplete="off" />
+                <button id="region-link-w" data-icon="link" data-i18n-title="linkLayer"></button>
+                <label for="region-h"><span data-i18n="height"></span></label>
+                <input id="region-h" type="text" autocomplete="off" />
+                <button id="region-link-h" data-icon="link" data-i18n-title="linkLayer"></button>
               </div>
+              <button id="region-link-all" data-icon="link">
+                <span data-i18n="linkAll"></span>
+              </button>
               <button id="region-delete" data-icon="delete" data-i18n-title="removeRegion"></button>
             </fieldset>
             <div class="uv-actions">

@@ -34,6 +34,9 @@ First release of the rewrite, built as a single offline HTML file.
 - Text and shape layers (rectangle, rounded, ellipse, triangle, star, line) with color and
   outline.
 - Lock to keep the proportions of an output.
+- UV region fields can each be linked to a layer.
+- Packing that resizes the atlas and keeps the layer sizes.
+- Layers can be renamed.
 - Export of the atlas or a ZIP of textures as PNG, JPEG, WebP, TIFF or BMP.
 - Zoom indicator, camera tools, image focus and right button panning.
 - Mobile layout with tabs, pinch zoom and mouse mode with an analog stick.

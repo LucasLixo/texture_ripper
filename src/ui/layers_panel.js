@@ -6,6 +6,20 @@ import { t } from './i18n.js';
 
 export const blendName = (mode) => t(`blend_${mode}`);
 
+// How a layer is called in lists.
+export function layerLabel(doc, { selection, output }) {
+  if (output.name) return output.name;
+  if (selection) {
+    const image = doc.images.find((i) => i.id === selection.imageId);
+    const number = doc.selections.findIndex((s) => s.id === selection.id) + 1;
+    const copy = selection.outputs.findIndex((o) => o.id === output.id) + 1;
+    return `${number}.${copy} ${image.name}`;
+  }
+  const { content } = output;
+  if (!content) return `${t('blankLayer')} ${output.number}`;
+  return content.type === 'text' ? content.text.split('\n')[0] : t(`shape_${content.type}`);
+}
+
 export function createLayersPanel(root, app) {
   const { store, ui, textures } = app;
   const list = root.querySelector('ol');
@@ -29,7 +43,7 @@ export function createLayersPanel(root, app) {
 
   function row(item) {
     const { doc } = store;
-    const { selection, output } = item;
+    const { output } = item;
     const eye = document.createElement('button');
     eye.className = 'eye';
     eye.innerHTML = icons[output.hidden ? 'visibility_off' : 'visibility'];
@@ -46,17 +60,7 @@ export function createLayersPanel(root, app) {
     const shown = textures.layer(item, doc, { stale: true }).canvas;
     const fit = 28 / Math.max(shown.width, shown.height);
     thumb.getContext('2d').drawImage(shown, 0, 0, shown.width * fit, shown.height * fit);
-    const { content } = output;
-    let label = `${t('blankLayer')} ${output.number}`;
-    if (content) {
-      label = content.type === 'text' ? content.text.split('\n')[0] : t(`shape_${content.type}`);
-    }
-    if (selection) {
-      const image = doc.images.find((i) => i.id === selection.imageId);
-      const number = doc.selections.findIndex((s) => s.id === selection.id) + 1;
-      const copy = selection.outputs.findIndex((o) => o.id === output.id) + 1;
-      label = `${number}.${copy} ${image.name}`;
-    }
+    const label = layerLabel(doc, item);
     name.append(thumb, label);
     name.addEventListener('click', (event) => select(item, event.shiftKey || event.ctrlKey));
 
@@ -76,6 +80,7 @@ export function createLayersPanel(root, app) {
         ...items.flatMap(({ selection, output }) => [
           output.id,
           Boolean(output.hidden),
+          output.name,
           output.content?.text,
           ui.outputIds.has(output.id),
           textures.layer({ selection, output }, store.doc, { stale: true }),

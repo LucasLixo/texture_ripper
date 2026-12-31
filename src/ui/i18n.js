@@ -176,6 +176,11 @@ export const messages = {
     shape_star: 'Star',
     shape_line: 'Line',
     lockSize: 'Lock proportions',
+    linkLayer: 'Link to a layer',
+    noLink: 'No link',
+    linkAll: 'Link all',
+    packResize: 'Pack and resize the atlas (layers keep their size)',
+    layerName: 'Layer name',
   },
   pt: {
     source: 'Origem',
@@ -352,6 +357,11 @@ export const messages = {
     shape_star: 'Estrela',
     shape_line: 'Linha',
     lockSize: 'Travar propor\u00e7\u00e3o',
+    linkLayer: 'Vincular a uma camada',
+    noLink: 'Sem v\u00ednculo',
+    linkAll: 'Vincular tudo',
+    packResize: 'Organizar e redimensionar o atlas (camadas mant\u00eam o tamanho)',
+    layerName: 'Nome da camada',
   },
   es: {
     source: 'Origen',
@@ -528,6 +538,11 @@ export const messages = {
     shape_star: 'Estrella',
     shape_line: 'L\u00ednea',
     lockSize: 'Bloquear proporciones',
+    linkLayer: 'Vincular a una capa',
+    noLink: 'Sin v\u00ednculo',
+    linkAll: 'Vincular todo',
+    packResize: 'Empaquetar y redimensionar el atlas (las capas conservan su tama\u00f1o)',
+    layerName: 'Nombre de la capa',
   },
 };
 

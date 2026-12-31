@@ -60,3 +60,30 @@ export function findSpot(size, boxes, atlas, padding) {
   const shift = (boxes.length % 10) * 16;
   return { x: shift, y: shift };
 }
+
+// Places the boxes at their own size and returns the smallest, most square atlas that holds
+// them: { width, height, spots }, or null when it would pass `limit`.
+export function packTight(sizes, padding, limit = 8192) {
+  if (!sizes.length) return null;
+  const order = sizes.map((_, i) => i).sort((a, b) => sizes[b].h - sizes[a].h);
+  // Widths where one more box fits in the first row, and never less than the widest box.
+  const widest = Math.max(...sizes.map((s) => s.w)) + 2 * padding;
+  let row = padding;
+  const widths = [widest, ...order.map((i) => (row += sizes[i].w + padding))];
+  let best = null;
+  for (const candidate of widths) {
+    const room = { width: Math.ceil(Math.max(widest, candidate)), height: Infinity };
+    const spots = shelves(sizes, order, room, padding, 1);
+    if (!spots) continue;
+    const width = Math.ceil(Math.max(...spots.map((s) => s.x + s.w)) + padding);
+    const height = Math.ceil(Math.max(...spots.map((s) => s.y + s.h)) + padding);
+    const side = Math.max(width, height);
+    if (side > limit) continue;
+    const better =
+      !best ||
+      side < best.side ||
+      (side === best.side && width * height < best.width * best.height);
+    if (better) best = { width, height, side, spots };
+  }
+  return best && { width: best.width, height: best.height, spots: best.spots };
+}

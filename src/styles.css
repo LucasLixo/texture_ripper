@@ -241,13 +241,12 @@ fieldset:disabled {
 }
 .rect {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-.rect label {
-  display: flex;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
+}
+#region-link-all {
+  justify-content: center;
 }
 .rect input[type='text'],
 #region-name {
@@ -433,6 +432,10 @@ fieldset:disabled {
 #content-font {
   flex: 1;
   justify-content: center;
+}
+#layer-name {
+  width: 100%;
+  min-width: 0;
 }
 #hint {
   position: absolute;

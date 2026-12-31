@@ -72,9 +72,15 @@ import format_bold from '@material-design-icons/svg/filled/format_bold.svg';
 import format_italic from '@material-design-icons/svg/filled/format_italic.svg';
 import lock from '@material-design-icons/svg/filled/lock.svg';
 import lock_open from '@material-design-icons/svg/filled/lock_open.svg';
+import aspect_ratio from '@material-design-icons/svg/filled/aspect_ratio.svg';
+import link from '@material-design-icons/svg/filled/link.svg';
+import link_off from '@material-design-icons/svg/filled/link_off.svg';
 
 export const icons = {
   add_photo_alternate,
+  link_off,
+  link,
+  aspect_ratio,
   lock_open,
   lock,
   category,

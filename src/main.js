@@ -9,7 +9,7 @@ import {
   addRegion,
   adoptDocument,
   replaceImage,
-  syncOutputs,
+  syncDocument,
   scaleSelection,
   addImage,
   allOutputs,
@@ -23,8 +23,8 @@ import {
   setOutputCount,
   textureSize,
 } from './core/model.js';
-import { reorder } from './core/layers.js';
-import { pack } from './core/pack.js';
+import { layers, reorder } from './core/layers.js';
+import { pack, packTight } from './core/pack.js';
 import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
 import { readProject, writeProject } from './io/project.js';
@@ -37,7 +37,7 @@ import { download, downloadOutputs, renderAtlas, renderOutput } from './io/rende
 import { createTextures } from './io/textures.js';
 import { createAtlasView } from './ui/atlas_view.js';
 import { createColorPicker } from './ui/color_picker.js';
-import { blendName, createLayersPanel } from './ui/layers_panel.js';
+import { layerLabel, blendName, createLayersPanel } from './ui/layers_panel.js';
 import { LANGUAGES, setLanguage, t } from './ui/i18n.js';
 import { hidePopups, showPopup } from './ui/popup.js';
 import { createVirtualMouse } from './ui/virtual_mouse.js';
@@ -81,7 +81,7 @@ const prefs = {
   },
 };
 
-const store = createStore(createDocument(), syncOutputs);
+const store = createStore(createDocument(), syncDocument);
 const ui = {
   imageId: null,
   selectionId: null,
@@ -266,11 +266,26 @@ app.refresh = () => {
   const region = doc.regions.find((r) => r.id === ui.regionId);
   $('region-settings').disabled = !region;
   show('region-name', region?.name ?? '');
-  for (const key of ['x', 'y', 'w', 'h']) show(`region-${key}`, region?.[key] ?? '');
+  for (const key of ['x', 'y', 'w', 'h']) {
+    show(`region-${key}`, region?.[key] ?? '');
+    const linked = region?.links?.[key];
+    // A linked value belongs to its layer and is not typed.
+    $(`region-${key}`).disabled = Boolean(linked);
+    const button = $(`region-link-${key}`);
+    button.classList.toggle('active', Boolean(linked));
+    button.title = linked ? linkedName(doc, linked) : t('linkLayer');
+  }
   $('uv-format').textContent = UV_FORMATS[ui.uvFormat].label;
   $('layer-settings').disabled = !selected.length;
   $('layer-duplicate').disabled = !selected.length;
   $('layer-delete').disabled = !selected.length;
+  const only = ui.outputIds.size === 1 ? findOutput(doc, [...ui.outputIds][0]) : null;
+  $('layer-name').disabled = !only;
+  show('layer-name', only?.output.name ?? '');
+  // The automatic name shows while there is no own one.
+  $('layer-name').placeholder = only
+    ? layerLabel(doc, { ...only, output: { ...only.output, name: '' } })
+    : '';
   const content = contents(doc)[0]?.content;
   $('content-settings').hidden = !content;
   if (content) {
@@ -610,6 +625,27 @@ function removeSelected() {
   app.refresh();
 }
 
+// Keeps every layer at its size and changes the atlas to fit them.
+function packResize() {
+  const items = allOutputs(store.doc).filter((item) => item.selection);
+  if (!items.length) return;
+  const boxes = items.map((item) => bounds(item.output.quad));
+  const result = packTight(boxes, store.doc.atlas.padding);
+  if (!result) return app.notify(t('noFit'));
+  store.change((doc) => {
+    setAtlasSize(doc, 'width', result.width);
+    setAtlasSize(doc, 'height', result.height);
+    for (const [i, { output }] of items.entries()) {
+      const [dx, dy] = [result.spots[i].x - boxes[i].x, result.spots[i].y - boxes[i].y];
+      findOutput(doc, output.id).output.quad = output.quad.map((p) => ({
+        x: p.x + dx,
+        y: p.y + dy,
+      }));
+    }
+  });
+  atlasView.fit();
+}
+
 function autoPack() {
   store.change((doc) => {
     const items = allOutputs(doc).filter((item) => item.selection);
@@ -663,6 +699,34 @@ function chooseFilter() {
   ]);
 }
 
+const linkedName = (doc, outputId) => {
+  const item = findOutput(doc, outputId);
+  return item ? layerLabel(doc, item) : t('linkLayer');
+};
+
+// Menu that links the given fields of the selected region to a layer, or frees them.
+function chooseLink(buttonId, fields) {
+  const link = (outputId) => {
+    store.change((doc) => {
+      const region = doc.regions.find((r) => r.id === ui.regionId);
+      region.links ??= {};
+      for (const field of fields) {
+        if (outputId === null) delete region.links[field];
+        else region.links[field] = outputId;
+      }
+    });
+  };
+  const box = $(buttonId).getBoundingClientRect();
+  app.showMenu(box.left, box.bottom + 4, [
+    ['link_off', t('noLink'), () => link(null)],
+    ...layers(store.doc).map((item) => [
+      null,
+      layerLabel(store.doc, item),
+      () => link(item.output.id),
+    ]),
+  ]);
+}
+
 // On narrow screens only one panel is visible, picked by these tabs.
 function showTab(name) {
   app.pane = name;
@@ -711,6 +775,7 @@ const actions = {
     atlasView.fit();
   },
   pack: autoPack,
+  'pack-resize': () => packResize(),
   distort: toggle('distort'),
   'flip-x': () => atlasView.apply(flipX),
   'flip-y': () => atlasView.apply(flipY),
@@ -828,7 +893,8 @@ const actions = {
         const image = doc.images.find((i) => i.id === selection.imageId);
         const box = fitRegion(bounds(output.quad), doc.atlas);
         const same = (r) => r.x === box.x && r.y === box.y && r.w === box.w && r.h === box.h;
-        if (!doc.regions.some(same)) addRegion(doc, box, image.name.replace(/\.[^.]*$/, ''));
+        if (!doc.regions.some(same))
+          addRegion(doc, box, output.name || image.name.replace(/\.[^.]*$/, ''));
       }
     }),
   'region-add': () => {
@@ -840,6 +906,11 @@ const actions = {
     app.pane = 'atlas';
     app.refresh();
   },
+  'region-link-x': () => chooseLink('region-link-x', ['x']),
+  'region-link-y': () => chooseLink('region-link-y', ['y']),
+  'region-link-w': () => chooseLink('region-link-w', ['w']),
+  'region-link-h': () => chooseLink('region-link-h', ['h']),
+  'region-link-all': () => chooseLink('region-link-all', ['x', 'y', 'w', 'h']),
   'region-delete': () =>
     store.change((doc) => (doc.regions = doc.regions.filter((r) => r.id !== ui.regionId))),
   'uv-format': () => {
@@ -943,6 +1014,14 @@ $('opacity-range').addEventListener('input', (event) => setOpacity(Number(event.
 onNumber('content-outline', (doc, value) =>
   setContent(doc, { outline: clamp(Math.round(value), 0, 256) }),
 );
+$('layer-name').addEventListener('change', () => {
+  const name = $('layer-name').value.trim().slice(0, 80);
+  store.change((doc) => {
+    for (const id of ui.outputIds) findOutput(doc, id).output.name = name;
+  });
+  $('layer-name').blur();
+  app.refresh();
+});
 $('content-text').addEventListener('input', (event) => {
   store.change((doc) => setContent(doc, { text: event.target.value }), 'content text');
 });

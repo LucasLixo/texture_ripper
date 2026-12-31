@@ -10,10 +10,14 @@ import {
   adoptDocument,
   createDocument,
   replaceImage,
+  addRegion,
+  removeLayers,
+  syncRegions,
   setOutputCount,
   syncOutputs,
 } from '../src/core/model.js';
 import { rectQuad } from '../src/core/quad.js';
+import { packTight } from '../src/core/pack.js';
 import { snapBox } from '../src/core/snap.js';
 import { unzip, zip } from '../src/io/zip.js';
 
@@ -97,4 +101,36 @@ test('outputs follow the shape of their selection unless they were stretched', (
   syncOutputs(doc);
   assert.deepEqual(follows.quad, rectQuad(5, 5, 80, 20));
   assert.deepEqual(stretched.quad, rectQuad(50, 5, 40, 10));
+});
+
+test('region fields follow their linked layers, one by one', () => {
+  const doc = createDocument();
+  const image = addImage(doc, 'a.png', 100, 100);
+  const a = addSelection(doc, image.id, rectQuad(0, 0, 20, 30)).outputs[0];
+  const b = addSelection(doc, image.id, rectQuad(0, 0, 50, 60)).outputs[0];
+  a.quad = rectQuad(100, 200, 20, 30);
+  b.quad = rectQuad(300, 400, 50, 60);
+  const region = addRegion(doc, { x: 1, y: 2, w: 3, h: 4 });
+  region.links = { w: a.id, y: b.id };
+  syncRegions(doc);
+  assert.deepEqual([region.x, region.y, region.w, region.h], [1, 400, 20, 4]);
+  removeLayers(doc, new Set([b.id]));
+  syncRegions(doc);
+  assert.deepEqual([region.y, region.links], [400, { w: a.id }]);
+});
+
+test('packing without scaling grows the atlas around the boxes', () => {
+  const sizes = [
+    { w: 100, h: 50 },
+    { w: 100, h: 50 },
+    { w: 40, h: 40 },
+  ];
+  const { width, height, spots } = packTight(sizes, 2);
+  assert.deepEqual(
+    spots.map((s) => [s.w, s.h]),
+    sizes.map((s) => [s.w, s.h]),
+  );
+  assert.ok(width < 210 && height < 160, `${width}x${height}`);
+  assert.ok(spots.every((s) => s.x + s.w + 2 <= width && s.y + s.h + 2 <= height));
+  assert.equal(packTight([{ w: 9000, h: 1 }], 0), null);
 });
