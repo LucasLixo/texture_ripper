@@ -149,7 +149,11 @@ fieldset:disabled {
   border: 1px solid #5f6368;
   border-radius: 6px;
 }
+#content-settings[hidden] {
+  display: none;
+}
 #layer-settings,
+#content-settings,
 #region-settings {
   display: flex;
   flex-direction: column;
@@ -411,6 +415,24 @@ fieldset:disabled {
   position: absolute;
   top: 8px;
   right: 8px;
+}
+#content-text {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: #3c4043;
+  border: 1px solid #5f6368;
+  border-radius: 4px;
+  padding: 4px;
+}
+.content-row {
+  display: flex;
+  gap: 4px;
+}
+#content-font {
+  flex: 1;
+  justify-content: center;
 }
 #hint {
   position: absolute;

@@ -74,7 +74,7 @@ function paintedArea({ quad, strokes }) {
 // Only the area under the layer is read back and mixed. The context must not be transformed.
 function drawCustomLayer(context, texture, output) {
   const { width, height } = context.canvas;
-  const sparse = output.size && !output.filters?.length;
+  const sparse = output.size && !output.content && !output.filters?.length;
   if (sparse && !output.strokes) return;
   const box = bounds(sparse ? paintedArea(output) : output.quad);
   const left = Math.max(0, Math.floor(box.x));

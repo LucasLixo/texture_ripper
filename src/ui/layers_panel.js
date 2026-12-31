@@ -46,7 +46,11 @@ export function createLayersPanel(root, app) {
     const shown = textures.layer(item, doc, { stale: true }).canvas;
     const fit = 28 / Math.max(shown.width, shown.height);
     thumb.getContext('2d').drawImage(shown, 0, 0, shown.width * fit, shown.height * fit);
+    const { content } = output;
     let label = `${t('blankLayer')} ${output.number}`;
+    if (content) {
+      label = content.type === 'text' ? content.text.split('\n')[0] : t(`shape_${content.type}`);
+    }
     if (selection) {
       const image = doc.images.find((i) => i.id === selection.imageId);
       const number = doc.selections.findIndex((s) => s.id === selection.id) + 1;
@@ -72,6 +76,7 @@ export function createLayersPanel(root, app) {
         ...items.flatMap(({ selection, output }) => [
           output.id,
           Boolean(output.hidden),
+          output.content?.text,
           ui.outputIds.has(output.id),
           textures.layer({ selection, output }, store.doc, { stale: true }),
         ]),

@@ -28,6 +28,7 @@ import {
 } from '../core/quad.js';
 import { snapBox } from '../core/snap.js';
 import { createCanvas, pixelColor } from '../io/decode.js';
+import { addStamp, cropStamp, sampleAtlas } from '../io/stamps.js';
 import { paintedTexture } from '../io/paint.js';
 import { drawLayer, renderAtlas } from '../io/render.js';
 import { t } from './i18n.js';
@@ -110,20 +111,25 @@ export function createAtlasView(canvas, app) {
 
   const brushing = () => ui.erase || ui.paint || ui.clone;
 
-  // Atlas position of a texture point of an output.
-  const onAtlas = (quad, u, v) => applyMatrix(homography(quad), u, v);
-
   // Marks where the stamp is copying from.
   function drawCloneSource(context, viewport) {
     const { cloneSource: from, cloneOffset: offset } = ui;
-    const item = from && findOutput(store.doc, from.outputId);
-    if (!item) return;
-    let at = from;
-    if (offset && hover) {
-      const { u, v } = toTexture(item.output.quad, hover);
-      at = { u: u + offset.du, v: v + offset.dv };
-    }
-    drawAnchor(context, viewport.toScreen(onAtlas(item.output.quad, at.u, at.v)));
+    if (!from) return;
+    const at = offset && hover ? add(hover, offset) : from;
+    drawAnchor(context, viewport.toScreen(at));
+  }
+
+  // The picture a clone stroke on `id` copies: what the atlas shows at the offset.
+  function takeStamp(id) {
+    const doc = store.snapshot();
+    const { output } = findOutput(doc, id);
+    // The target is sampled plain: its filters and opacity apply again to what is painted.
+    Object.assign(output, { filters: [], opacity: 1, blend: 'source-over' });
+    const item = findOutput(store.doc, id);
+    const { width, height } = textures.of(item).canvas;
+    const atlas = renderAtlas(doc, textures);
+    const stamp = sampleAtlas(atlas, item.output.quad, ui.cloneOffset, width, height);
+    return { stamp: addStamp(stamp), u: 0, v: 0, w: 1, h: 1 };
   }
   const selected = () => layers(store.doc).filter((item) => ui.outputIds.has(item.output.id));
 
@@ -471,7 +477,7 @@ export function createAtlasView(canvas, app) {
     const before = store.snapshot();
     const start = findOutput(store.doc, id).output;
     const color = ui.paint ? ui.color : null;
-    const stroke = createStroke(start.quad, world, ui.brush, color, ui.clone && ui.cloneOffset);
+    const stroke = createStroke(start.quad, world, ui.brush, color, ui.clone && takeStamp(id));
     const previous = start.strokes ?? [];
     const apply = () => {
       findOutput(store.doc, id).output.strokes = [...previous, { ...stroke }];
@@ -487,6 +493,10 @@ export function createAtlasView(canvas, app) {
       },
       up() {
         live = false;
+        if (stroke.clone) {
+          stroke.clone = cropStamp(stroke);
+          apply();
+        }
         store.commit(before);
       },
       cancel() {
@@ -512,7 +522,7 @@ export function createAtlasView(canvas, app) {
   const outputAt = (world) => {
     const found = under(world);
     return (
-      found.find((item) => item.selection || paintedAt(item, world)) ??
+      found.find((item) => item.selection || item.output.content || paintedAt(item, world)) ??
       found.find((item) => ui.outputIds.has(item.output.id))
     );
   };
@@ -522,25 +532,6 @@ export function createAtlasView(canvas, app) {
     const found = under(world);
     return found.find((item) => ui.outputIds.has(item.output.id)) ?? found[0];
   };
-
-  // Sets the source point of the stamp, or the offset of a stroke. True when it can paint.
-  function aimClone(output, world, event) {
-    const point = toTexture(output.quad, world);
-    if (event.altKey || ui.cloneSetting || !ui.cloneSource) {
-      ui.cloneSource = { outputId: output.id, ...point };
-      ui.cloneOffset = null;
-      ui.cloneSetting = false;
-      app.refresh();
-      return false;
-    }
-    if (ui.cloneSource.outputId !== output.id) {
-      app.notify(t('cloneOtherLayer'));
-      return false;
-    }
-    // The offset stays between strokes, like an aligned clone stamp.
-    ui.cloneOffset ??= { du: ui.cloneSource.u - point.u, dv: ui.cloneSource.v - point.v };
-    return true;
-  }
 
   function press(world, screen, event) {
     app.pane = 'atlas';
@@ -553,6 +544,13 @@ export function createAtlasView(canvas, app) {
     if (ui.panel === 'map') {
       return rulers.press(world, screen, view, addGuide) ?? regions.press(world, screen, view);
     }
+    if (ui.clone && (event.altKey || ui.cloneSetting || !ui.cloneSource)) {
+      // Any visible point of the atlas can be the source, also on another layer.
+      Object.assign(ui, { cloneSource: world, cloneOffset: null, cloneSetting: false });
+      hover = world;
+      app.refresh();
+      return {};
+    }
     if (brushing()) {
       hover = world;
       if (selected().some(({ output }) => output.hidden)) {
@@ -564,7 +562,8 @@ export function createAtlasView(canvas, app) {
       ui.outputIds = new Set([target.output.id]);
       ui.selectionId = target.selection?.id ?? null;
       app.refresh();
-      if (ui.clone && !aimClone(target.output, world, event)) return {};
+      // The offset stays between strokes, like an aligned clone stamp.
+      if (ui.clone) ui.cloneOffset ??= sub(ui.cloneSource, world);
       return strokeDrag(target.output.id, world);
     }
     const items = selected();

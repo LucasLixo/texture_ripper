@@ -9,7 +9,7 @@ export function toTexture(quad, point) {
 }
 
 // `diameter` is in atlas pixels. A stroke with a color paints it, one with `clone` copies the
-// layer from that offset (texture coordinates), and one with neither erases.
+// stamp it names, and one with neither erases.
 export function createStroke(quad, point, diameter, color = null, clone = null) {
   const { w, h } = sizeOf(quad);
   return {

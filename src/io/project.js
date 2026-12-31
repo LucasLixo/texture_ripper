@@ -1,4 +1,6 @@
 // A project is a ZIP with project.json and the original bytes of every input image.
+import { allOutputs } from '../core/model.js';
+import { getStamp } from './stamps.js';
 import { unzip, zip } from './zip.js';
 
 const FORMAT = 'texture_ripper';
@@ -15,7 +17,19 @@ export async function writeProject(doc, settings, originalOf) {
     files.push({ name: file, bytes: new Uint8Array(await originalOf(image.id).arrayBuffer()) });
     images.push({ ...image, file });
   }
-  const data = { format: FORMAT, version: VERSION, settings, document: { ...doc, images } };
+  const used = allOutputs(doc).flatMap(({ output }) =>
+    (output.strokes ?? []).map((stroke) => stroke.clone?.stamp).filter(Boolean),
+  );
+  const stamps = [];
+  for (const id of new Set(used)) {
+    const canvas = getStamp(id);
+    if (!canvas) continue;
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const file = `stamps/${stamps.length + 1}.png`;
+    files.push({ name: file, bytes: new Uint8Array(await blob.arrayBuffer()) });
+    stamps.push({ id, file });
+  }
+  const data = { stamps, format: FORMAT, version: VERSION, settings, document: { ...doc, images } };
   files.unshift({
     name: 'project.json',
     bytes: new TextEncoder().encode(JSON.stringify(data)),
@@ -23,7 +37,8 @@ export async function writeProject(doc, settings, originalOf) {
   return new Blob(zip(files), { type: 'application/zip' });
 }
 
-// Returns { document, settings, files } where files maps an image id to a File.
+// Returns { document, settings, files, stamps }: files maps an image id to a File, stamps a
+// stamp id to its PNG.
 export async function readProject(blob) {
   const entries = await unzip(new Uint8Array(await blob.arrayBuffer()));
   // Zipping the unpacked folder again adds a leading directory.
@@ -39,5 +54,10 @@ export async function readProject(blob) {
     files.set(image.id, new File([bytes], image.name));
     return image;
   });
-  return { document: { ...data.document, images }, settings: data.settings ?? {}, files };
+  const stamps = new Map();
+  for (const { id, file } of data.stamps ?? []) {
+    const bytes = entries.get(root + file);
+    if (bytes) stamps.set(id, new File([bytes], 'stamp.png'));
+  }
+  return { document: { ...data.document, images }, settings: data.settings ?? {}, files, stamps };
 }

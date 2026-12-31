@@ -107,6 +107,20 @@ export function addBlankLayer(doc) {
   return layer;
 }
 
+// A layer with a text or a shape, centered on the atlas.
+export function addContentLayer(doc, content) {
+  const layer = addBlankLayer(doc);
+  const { width, height } = doc.atlas;
+  const side = Math.min(width, height) / 2;
+  const wide = content.type === 'text' || content.type === 'line';
+  const w = Math.max(1, Math.round(wide ? width * 0.6 : side));
+  const h = Math.max(1, Math.round(wide ? w / 4 : side));
+  layer.quad = rectQuad(Math.round((width - w) / 2), Math.round((height - h) / 2), w, h);
+  layer.size = { w: Math.min(w, MAX_TEXTURE), h: Math.min(h, MAX_TEXTURE) };
+  layer.content = { color: '#000000', outline: 0, ...content };
+  return layer;
+}
+
 // Copies layers on top, painting included. A copy of an output counts as one more output of
 // its selection, so the output count always matches the layers. Returns the new ids.
 export function duplicateLayers(doc, ids) {
@@ -164,7 +178,15 @@ export function setAtlasSize(doc, key, value) {
     if (!layer.strokes) continue;
     layer.strokes = layer.strokes.map((stroke) => ({
       ...stroke,
-      ...(stroke.clone && { clone: { du: stroke.clone.du * kx, dv: stroke.clone.dv * ky } }),
+      ...(stroke.clone && {
+        clone: {
+          stamp: stroke.clone.stamp,
+          u: stroke.clone.u * kx,
+          v: stroke.clone.v * ky,
+          w: stroke.clone.w * kx,
+          h: stroke.clone.h * ky,
+        },
+      }),
       ru: stroke.ru * kx,
       rv: stroke.rv * ky,
       points: stroke.points.map((p) => ({ u: p.u * kx, v: p.v * ky })),

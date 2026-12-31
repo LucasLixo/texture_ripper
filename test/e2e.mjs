@@ -1310,6 +1310,27 @@ isColor(stamped[0], colors[0]);
 isColor(stamped[1], colors[0]);
 await page.click('#clone');
 
+// The source can be another layer: a new empty layer is filled with what is visible.
+await page.click('#layers');
+await page.click('#layer-new');
+await page.click('#layers');
+await page.click('#clone');
+await tap(16, 48); // blue, on the image below
+await page.mouse.click(...(await at8(48, 48)));
+assert.deepEqual(
+  (await inspect(await save('#export-atlas'), [[48, 48]])).pixels[0].map((v) => v > 128),
+  [false, false, true, true],
+);
+await page.click('#layers');
+await page.locator('#layers-panel li button[title]').first().click(); // hide the empty layer
+isColor((await inspect(await save('#export-atlas'), [[48, 48]])).pixels[0], colors[3]);
+await page.click('#undo'); // visibility
+await page.click('#undo'); // stroke
+await page.click('#undo'); // new layer
+await page.click('#layers');
+await page.click('#clone');
+await tap(32, 32);
+
 // Guides: one undo step each, slower in precision mode, and layers snap to them.
 await page.click('#rulers');
 const guidePixels = () =>
@@ -1455,6 +1476,61 @@ assert.equal(await page.inputValue('#output-width'), '40');
 assert.equal(await page.inputValue('#output-height'), '30');
 await page.screenshot({ path: 'dist/screenshot_sides.png' });
 await page.click('#distort');
+
+// Text and shape layers, with color, outline and editing.
+await page.reload();
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+await page.click('#layers');
+const addShape = async (label) => {
+  await page.click('#layer-shape');
+  await inside('#menu');
+  await page.click(`#menu button >> text="${label}"`);
+};
+await addShape('Ellipse');
+assert.equal(await page.isVisible('#content-settings'), true);
+assert.equal(await page.isVisible('#content-text'), false);
+const shape = async () =>
+  (
+    await inspect(await save('#export-atlas'), [
+      [32, 32],
+      [18, 18],
+      [17, 32],
+    ])
+  ).pixels;
+let dots = await shape();
+assert.equal(dots[0][3], 255, 'center of the ellipse');
+assert.equal(dots[1][3], 0, 'corner of its box stays empty');
+await page.click('#content-color');
+await inside('#picker');
+await page.fill('#picker .code input', '#00ff00');
+await page.press('#picker .code input', 'Enter');
+isColor((await shape())[0], [0, 255, 0, 255]);
+await fill('#content-outline', 4);
+dots = await shape();
+assert.equal(dots[0][3], 0, 'only the outline');
+isColor(dots[2], [0, 255, 0, 255]);
+await page.click('#layer-delete');
+await addShape('Text');
+await page.fill('#content-text', 'IIII');
+await page.click('#content-bold');
+await page.click('#content-font');
+await page.click('#menu button >> text="Mono"');
+const inked = async () => {
+  const png = await save('#export-atlas');
+  const all = [];
+  for (let x = 14; x < 50; x++) all.push([x, 32]);
+  return (await inspect(png, all)).pixels.filter((p) => p[3] > 128).length;
+};
+assert.ok((await inked()) > 3, 'text drawn');
+await page.fill('#content-text', '');
+assert.equal(await inked(), 0);
+await page.click('#undo');
+assert.ok((await inked()) > 3, 'typing is undoable');
+assert.equal(await page.locator('#layers-panel li .name').first().textContent(), 'IIII');
+await page.screenshot({ path: 'dist/screenshot_text.png' });
+await page.click('#layers');
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

@@ -146,6 +146,7 @@
           <aside id="layers-panel" hidden>
             <div class="layer-actions">
               <button id="layer-new" data-icon="add" data-i18n-title="newLayer"></button>
+              <button id="layer-shape" data-icon="category" data-i18n-title="newShape"></button>
               <button
                 id="layer-duplicate"
                 data-icon="library_add"
@@ -153,6 +154,23 @@
               ></button>
               <button id="layer-delete" data-icon="delete" data-i18n-title="deleteLayer"></button>
             </div>
+            <fieldset id="content-settings" hidden>
+              <textarea id="content-text" rows="2" data-i18n-title="textContent"></textarea>
+              <div class="content-row">
+                <button id="content-color" class="swatch" data-i18n-title="fillColor"></button>
+                <button id="content-font" data-i18n-title="font"></button>
+                <button id="content-bold" data-icon="format_bold" data-i18n-title="bold"></button>
+                <button
+                  id="content-italic"
+                  data-icon="format_italic"
+                  data-i18n-title="italic"
+                ></button>
+              </div>
+              <label
+                ><span data-i18n="outline"></span>
+                <input id="content-outline" type="text" autocomplete="off"
+              /></label>
+            </fieldset>
             <fieldset id="layer-settings" disabled>
               <button id="blend" data-i18n-title="blend"></button>
               <label>

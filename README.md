@@ -98,9 +98,12 @@ the atlas full screen, cut as it will be exported.
   painting and erasing" removes both.
 - The color picker shows HEX, HEX8, RGB, RGBA, HSL or HSLA with a copy button.
 
-The stamp button (C) copies pixels inside a layer: tap the point to copy from, then paint
-elsewhere; use Alt+click or the target button to pick a new source. With rulers on, the precision
+The stamp button (C) copies what is visible in the atlas, from any layer that is not hidden: tap
+the point to copy from, then paint on the layer to fill; use Alt+click or the target button to pick a new source. With rulers on, the precision
 button (or Shift) makes guides move ten times slower.
+
+The shape button of the layers panel adds a text or a shape layer. Change its color, outline,
+font and text in the same panel; move, resize, rotate and filter it like any layer.
 
 ### 4. Filters and custom shaders
 

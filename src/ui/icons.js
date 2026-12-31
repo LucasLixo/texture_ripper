@@ -67,9 +67,15 @@ import find_replace from '@material-design-icons/svg/filled/find_replace.svg';
 import folder_zip from '@material-design-icons/svg/filled/folder_zip.svg';
 import my_location from '@material-design-icons/svg/filled/my_location.svg';
 import gps_fixed from '@material-design-icons/svg/filled/gps_fixed.svg';
+import category from '@material-design-icons/svg/filled/category.svg';
+import format_bold from '@material-design-icons/svg/filled/format_bold.svg';
+import format_italic from '@material-design-icons/svg/filled/format_italic.svg';
 
 export const icons = {
   add_photo_alternate,
+  category,
+  format_bold,
+  format_italic,
   gps_fixed,
   approval,
   find_replace,

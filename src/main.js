@@ -4,6 +4,7 @@ import { bounds, clamp } from './core/geometry.js';
 import {
   MAX_TEXTURE,
   addBlankLayer,
+  addContentLayer,
   addFilter,
   addRegion,
   adoptDocument,
@@ -27,6 +28,8 @@ import { pack } from './core/pack.js';
 import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
 import { readProject, writeProject } from './io/project.js';
+import { setStamp } from './io/stamps.js';
+import { SHAPE_TYPES } from './io/content.js';
 import { UV_FORMATS, fitRegion, readRegions } from './core/uv.js';
 import { FORMATS, encode } from './io/encode.js';
 import { createCanvas, decodeFile } from './io/decode.js';
@@ -260,6 +263,20 @@ app.refresh = () => {
   $('layer-settings').disabled = !selected.length;
   $('layer-duplicate').disabled = !selected.length;
   $('layer-delete').disabled = !selected.length;
+  const content = contents(doc)[0]?.content;
+  $('content-settings').hidden = !content;
+  if (content) {
+    const isText = content.type === 'text';
+    for (const id of ['content-text', 'content-font', 'content-bold', 'content-italic']) {
+      $(id).hidden = !isText;
+    }
+    show('content-text', content.text ?? '');
+    show('content-outline', content.outline);
+    $('content-color').style.background = content.color;
+    $('content-font').textContent = FONT_LABELS[content.font ?? 'sans'];
+    $('content-bold').classList.toggle('active', Boolean(content.bold));
+    $('content-italic').classList.toggle('active', Boolean(content.italic));
+  }
   $('blend').textContent = blendName(selected[0]?.blend ?? 'source-over');
   const opacity = selected.length ? Math.round(selected[0].opacity * 100) : '';
   show('opacity', opacity);
@@ -354,6 +371,42 @@ const colorPicker = createColorPicker($('picker'), {
     app.refresh();
   },
 });
+
+// The selected layers that have a text or a shape.
+const contents = (doc) =>
+  allOutputs(doc)
+    .map((item) => item.output)
+    .filter((output) => output.content && ui.outputIds.has(output.id));
+const setContent = (doc, change) => {
+  for (const output of contents(doc)) output.content = { ...output.content, ...change };
+};
+const FONT_LABELS = { sans: 'Sans', serif: 'Serif', mono: 'Mono' };
+
+const contentColorEdit = () => {
+  const before = store.snapshot();
+  return {
+    preview(hex) {
+      setContent(store.doc, { color: hex });
+      app.refresh();
+    },
+    end: () => store.commit(before),
+  };
+};
+
+function chooseShape() {
+  const add = (content) => {
+    store.change((doc) => {
+      ui.outputIds = new Set([addContentLayer(doc, { ...content, color: ui.color }).id]);
+    });
+    ui.selectionId = null;
+    app.refresh();
+  };
+  const box = $('layer-shape').getBoundingClientRect();
+  app.showMenu(box.left, box.bottom + 4, [
+    [null, t('shape_text'), () => add({ type: 'text', text: t('shape_text'), font: 'sans' })],
+    ...SHAPE_TYPES.map((type) => [null, t(`shape_${type}`), () => add({ type })]),
+  ]);
+}
 
 const backgroundEdit = () => {
   const before = store.snapshot();
@@ -465,7 +518,8 @@ async function saveProject() {
 
 // Everything is decoded before the current project changes; opening can be undone.
 async function openProject(file) {
-  const { document: saved, settings, files } = await readProject(file);
+  const { document: saved, settings, files, stamps } = await readProject(file);
+  for (const [id, png] of stamps) setStamp(id, await decodeFile(png));
   const decoded = [];
   for (const [savedId, image] of files) {
     decoded.push({ savedId, original: image, canvas: await decodeFile(image) });
@@ -797,6 +851,25 @@ const actions = {
     app.pane = 'atlas';
     app.refresh();
   },
+  'layer-shape': () => chooseShape(),
+  'content-color': () => {
+    const current = contents(store.doc)[0].content.color;
+    openPicker('content-color', current, contentColorEdit);
+  },
+  'content-font': () => {
+    const current = contents(store.doc)[0].content.font ?? 'sans';
+    showChoices('content-font', FONT_LABELS, current, (font) =>
+      store.change((doc) => setContent(doc, { font })),
+    );
+  },
+  'content-bold': () => {
+    const bold = !contents(store.doc)[0].content.bold;
+    store.change((doc) => setContent(doc, { bold }));
+  },
+  'content-italic': () => {
+    const italic = !contents(store.doc)[0].content.italic;
+    store.change((doc) => setContent(doc, { italic }));
+  },
   'layer-delete': () => {
     store.change((doc) => removeLayers(doc, ui.outputIds));
     ui.outputIds = new Set();
@@ -846,6 +919,12 @@ const setOpacity = (value) =>
   eachOutput((output) => (output.opacity = clamp(Math.round(value), 0, 100) / 100), 'opacity');
 onNumber('opacity', (_, value) => setOpacity(value));
 $('opacity-range').addEventListener('input', (event) => setOpacity(Number(event.target.value)));
+onNumber('content-outline', (doc, value) =>
+  setContent(doc, { outline: clamp(Math.round(value), 0, 256) }),
+);
+$('content-text').addEventListener('input', (event) => {
+  store.change((doc) => setContent(doc, { text: event.target.value }), 'content text');
+});
 onNumber('count', (doc, value) => setOutputCount(doc, currentSelection(), value));
 for (const [id, key] of [
   ['texture-width', 'w'],
