@@ -75,9 +75,11 @@ import lock_open from '@material-design-icons/svg/filled/lock_open.svg';
 import aspect_ratio from '@material-design-icons/svg/filled/aspect_ratio.svg';
 import link from '@material-design-icons/svg/filled/link.svg';
 import link_off from '@material-design-icons/svg/filled/link_off.svg';
+import folder_open from '@material-design-icons/svg/filled/folder_open.svg';
 
 export const icons = {
   add_photo_alternate,
+  folder_open,
   link_off,
   link,
   aspect_ratio,
