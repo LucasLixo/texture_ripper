@@ -189,6 +189,12 @@ export const messages = {
     mergeDown: 'Merge with the layer below',
     shape_image: 'Cutout',
     autoMapOff: 'Automatic mapping turned off.',
+    checkRegion: 'Select region',
+    checkAll: 'Select all / none',
+    fileName: 'File name',
+    groupFile: 'Group the selected regions into this file',
+    ungroupFile: 'Remove the selected regions from their file',
+    exportFiles: 'Export files (ZIP)',
   },
   pt: {
     source: 'Origem',
@@ -378,6 +384,12 @@ export const messages = {
     mergeDown: 'Mesclar com a camada de baixo',
     shape_image: 'Recorte',
     autoMapOff: 'Mapeamento autom\u00e1tico desligado.',
+    checkRegion: 'Marcar regi\u00e3o',
+    checkAll: 'Marcar todas / nenhuma',
+    fileName: 'Nome do arquivo',
+    groupFile: 'Agrupar as regi\u00f5es marcadas neste arquivo',
+    ungroupFile: 'Tirar as regi\u00f5es marcadas do arquivo',
+    exportFiles: 'Exportar arquivos (ZIP)',
   },
   es: {
     source: 'Origen',
@@ -567,6 +579,12 @@ export const messages = {
     mergeDown: 'Combinar con la capa inferior',
     shape_image: 'Recorte',
     autoMapOff: 'Mapeo autom\u00e1tico desactivado.',
+    checkRegion: 'Marcar regi\u00f3n',
+    checkAll: 'Marcar todas / ninguna',
+    fileName: 'Nombre del archivo',
+    groupFile: 'Agrupar las regiones marcadas en este archivo',
+    ungroupFile: 'Quitar las regiones marcadas de su archivo',
+    exportFiles: 'Exportar archivos (ZIP)',
   },
 };
 

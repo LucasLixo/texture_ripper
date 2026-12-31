@@ -248,6 +248,28 @@
               <button id="uv-import" data-icon="upload_file" data-i18n-title="importUv"></button>
             </div>
             <input id="uv-file" type="file" accept=".json,.xml,.csv" hidden />
+            <div class="uv-files">
+              <div class="row">
+                <button id="check-all" data-icon="done_all" data-i18n-title="checkAll"></button>
+                <input id="file-name" type="text" autocomplete="off" data-i18n-title="fileName" />
+                <button
+                  id="file-group"
+                  data-icon="create_new_folder"
+                  data-i18n-title="groupFile"
+                ></button>
+                <button
+                  id="file-ungroup"
+                  data-icon="link_off"
+                  data-i18n-title="ungroupFile"
+                ></button>
+              </div>
+              <div class="row">
+                <button id="image-format" data-i18n-title="format"></button>
+                <button id="export-files" data-icon="folder_zip">
+                  <span data-i18n="exportFiles"></span>
+                </button>
+              </div>
+            </div>
             <ol></ol>
           </aside>
           <div class="zoom">

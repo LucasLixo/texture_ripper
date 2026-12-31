@@ -460,6 +460,34 @@ fieldset:disabled {
 #layers-panel li.drop-after {
   box-shadow: 0 3px 0 #8ab4f8;
 }
+.uv-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.uv-files .row {
+  display: flex;
+  gap: 4px;
+}
+#file-name {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+#export-files {
+  flex: 1;
+  justify-content: center;
+}
+#map-panel li {
+  align-items: center;
+}
+#map-panel li small {
+  max-width: 7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
 #hint {
   position: absolute;
   inset: 45% 0 auto;

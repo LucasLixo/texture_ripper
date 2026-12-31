@@ -46,3 +46,6 @@ First release of the rewrite, built as a single offline HTML file.
 - English, Portuguese and Spanish interface, detected automatically.
 - Undo and redo; arithmetic and mouse wheel on number fields.
 - MIT license, mise tasks, unit and browser tests.
+- UV map: group regions into files and export one picture and one metadata file per group,
+  with coordinates relative to that picture.
+- README screenshots and release files with license notices and checksums.

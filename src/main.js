@@ -31,6 +31,8 @@ import { visibleLayers, layers, reorder } from './core/layers.js';
 import { pack, packTight } from './core/pack.js';
 import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
+import { fileGroups, fileName } from './core/uv_files.js';
+import { exportFiles } from './io/uv_export.js';
 import { readProject, writeProject } from './io/project.js';
 import { addStamp, setStamp } from './io/stamps.js';
 import { mergeLayers } from './io/raster.js';
@@ -115,6 +117,8 @@ const ui = {
   // Side panel of the atlas: null, 'layers' or 'map' (UV regions).
   panel: null,
   regionId: null,
+  // Regions ticked in the list, to be grouped into one export file.
+  checked: new Set(),
   rulers: false,
   // Guides follow the pointer slowly, for exact positions.
   precise: false,
@@ -294,6 +298,12 @@ app.refresh = () => {
     button.title = linked ? linkedName(doc, linked) : t('linkLayer');
   }
   $('uv-format').textContent = UV_FORMATS[ui.uvFormat].label;
+  $('image-format').textContent = FORMATS[ui.format].label;
+  const ticked = doc.regions.filter((r) => ui.checked.has(r.id));
+  $('file-group').disabled = !ticked.length;
+  $('file-ungroup').disabled = !ticked.some((r) => r.file);
+  $('export-files').disabled = !ticked.length && !doc.regions.some((r) => r.file);
+  $('file-name').placeholder = nextFileName(doc);
   $('layer-settings').disabled = !selected.length;
   $('layer-duplicate').disabled = !selected.length;
   $('layer-delete').disabled = !selected.length;
@@ -366,6 +376,15 @@ app.showMenu = (x, y, entries) => {
 };
 
 // A list of choices opened next to the button that owns it (never a native dropdown).
+function chooseFormat(anchor) {
+  const labels = Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.label]));
+  showChoices(anchor, labels, ui.format, (format) => {
+    ui.format = format;
+    prefs.set('format', format);
+    app.refresh();
+  });
+}
+
 function showChoices(anchor, choices, current, choose) {
   const box = $(anchor).getBoundingClientRect();
   app.showMenu(
@@ -631,6 +650,42 @@ function removeSelected() {
 // Images, texts and shapes are arranged; paint layers stay where they are.
 const packable = ({ selection, output }) => Boolean(selection || output.content);
 
+const nextFileName = (doc) => {
+  const taken = fileGroups(doc.regions);
+  let n = taken.size + 1;
+  while (taken.has(`file_${n}`)) n++;
+  return `file_${n}`;
+};
+
+// Puts the ticked regions into one file (or takes them out of theirs when `name` is null).
+function assignFile(name) {
+  store.change((doc) => {
+    for (const region of doc.regions) {
+      if (!ui.checked.has(region.id)) continue;
+      if (name) region.file = name;
+      else delete region.file;
+    }
+  });
+  ui.checked = new Set();
+  app.refresh();
+}
+
+// Every grouped file; without groups, the ticked regions as a single one.
+async function exportRegionFiles() {
+  const { regions } = store.doc;
+  let groups = fileGroups(regions);
+  if (!groups.size) {
+    const ticked = regions.filter((r) => ui.checked.has(r.id));
+    if (!ticked.length) return;
+    groups = new Map([[fileName($('file-name').value) || nextFileName(store.doc), ticked]]);
+  }
+  await app.textures.prepare(visibleLayers(store.doc), store.doc);
+  const options = { ...exportOptions(), format: ui.format, uvFormat: ui.uvFormat };
+  const blob = await exportFiles(store.doc, app.textures, groups, options);
+  if (!blob) return app.notify(t('noRegions'));
+  download(blob, 'texture_ripper_files.zip');
+}
+
 // Removing an automatic region would bring it back at once, so it also turns mapping off.
 function deleteRegion() {
   const region = store.doc.regions.find((r) => r.id === ui.regionId);
@@ -871,14 +926,7 @@ const actions = {
   mouse: () => $('mouse').classList.toggle('active', mouse.toggle()),
   language: () =>
     showChoices('language', { auto: t('auto'), ...LANGUAGES }, ui.language, chooseLanguage),
-  format: () => {
-    const labels = Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.label]));
-    showChoices('format', labels, ui.format, (format) => {
-      ui.format = format;
-      prefs.set('format', format);
-      app.refresh();
-    });
-  },
+  format: () => chooseFormat('format'),
   background: () => openPicker('background', store.doc.atlas.background, backgroundEdit),
   'paint-color': () => openPicker('paint-color', ui.color, paintEdit),
   paint: toggle('paint'),
@@ -999,6 +1047,19 @@ const actions = {
     download(new Blob([format.write(exported, atlas, image)], { type: 'text/plain' }), format.file);
   },
   'uv-import': () => $('uv-file').click(),
+  'check-all': () => {
+    const { regions } = store.doc;
+    const all = regions.every((r) => ui.checked.has(r.id));
+    ui.checked = new Set(all ? [] : regions.map((r) => r.id));
+    app.refresh();
+  },
+  'file-group': () => {
+    assignFile(fileName($('file-name').value) || nextFileName(store.doc));
+    $('file-name').value = '';
+  },
+  'file-ungroup': () => assignFile(null),
+  'export-files': () => guard(exportRegionFiles)(),
+  'image-format': () => chooseFormat('image-format'),
   blend: () =>
     showChoices(
       'blend',

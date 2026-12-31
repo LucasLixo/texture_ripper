@@ -80,9 +80,13 @@ import highlight_alt from '@material-design-icons/svg/filled/highlight_alt.svg';
 import auto_awesome from '@material-design-icons/svg/filled/auto_awesome.svg';
 import hub from '@material-design-icons/svg/filled/hub.svg';
 import merge from '@material-design-icons/svg/filled/merge.svg';
+import done_all from '@material-design-icons/svg/filled/done_all.svg';
+import create_new_folder from '@material-design-icons/svg/filled/create_new_folder.svg';
 
 export const icons = {
   add_photo_alternate,
+  create_new_folder,
+  done_all,
   merge,
   hub,
   auto_awesome,

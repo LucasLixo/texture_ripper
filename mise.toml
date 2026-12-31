@@ -43,6 +43,16 @@ run = "node test/e2e.mjs"
 description = "Render the repository banner (docs/banner.png, 1280x640)"
 run = "node scripts/banner.mjs"
 
+[tasks.screenshots]
+description = "Render the README screenshots into docs/screenshots"
+depends = ["build"]
+run = "node scripts/screenshots.mjs"
+
+[tasks.release-files]
+description = "Collect the release files into dist/release"
+depends = ["build"]
+run = "node scripts/release.mjs"
+
 [tasks.check]
 description = "Lint, unit tests, build and ASCII check"
 depends = ["lint", "test", "ascii"]

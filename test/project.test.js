@@ -22,6 +22,7 @@ import { rectQuad } from '../src/core/quad.js';
 import { clipRegion } from '../src/core/uv.js';
 import { packTight } from '../src/core/pack.js';
 import { snapBox } from '../src/core/snap.js';
+import { fileGroups, fileName, layoutFile } from '../src/core/uv_files.js';
 import { unzip, zip } from '../src/io/zip.js';
 
 test('replacing an image keeps its selections, scaled to the new size', () => {
@@ -199,4 +200,23 @@ test('a locked output is not reshaped by its selection', () => {
   output.locked = false;
   syncOutputs(doc);
   assert.deepEqual(output.quad, before, 'unlocking later does not reshape it either');
+});
+
+test('regions split into files are cropped on their own with new coordinates', () => {
+  const atlas = { width: 100, height: 100 };
+  const regions = [
+    { name: 'a', x: 0, y: 0, w: 20, h: 10, file: 'box' },
+    { name: 'b', x: 80, y: 80, w: 40, h: 10, file: 'box' },
+    { name: 'c', x: 50, y: 0, w: 5, h: 5 },
+  ];
+  const groups = fileGroups(regions);
+  assert.deepEqual([...groups.keys()], ['box']);
+  const layout = layoutFile(groups.get('box'), atlas);
+  assert.deepEqual([layout.width, layout.height], [100, 90]);
+  assert.deepEqual(layout.regions[1].from, { x: 80, y: 80, w: 20, h: 10 });
+  assert.deepEqual([layout.regions[1].x, layout.regions[1].y], [80, 80]);
+  const alone = layoutFile([regions[1]], atlas);
+  assert.deepEqual([alone.width, alone.height, alone.regions[0].x], [20, 10, 0]);
+  assert.equal(layoutFile([{ name: 'o', x: 200, y: 0, w: 5, h: 5 }], atlas), null);
+  assert.equal(fileName(' ../Caixa 1: fosforo '), '_Caixa_1_fosforo');
 });

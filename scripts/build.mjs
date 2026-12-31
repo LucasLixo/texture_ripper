@@ -14,6 +14,7 @@ Texture Ripper, MIT License, Copyright (c) 2026 Paulo Lucas Alves Franca
 Third party components:
 libheif-js ${version('libheif-js')} (LGPL-3.0) https://github.com/catdad-experiments/libheif-js
 utif2 ${version('utif2')} (MIT) https://github.com/photopea/UTIF.js
+pako ${version('pako')} (MIT and Zlib) https://github.com/nodeca/pako
 Material Design Icons (Apache-2.0) https://github.com/google/material-design-icons
 -->
 `;

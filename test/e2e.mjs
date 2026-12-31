@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, devices } from 'playwright';
+import { unzip } from '../src/io/zip.js';
 
 const fixture = async (name) => ({
   name,
@@ -1820,6 +1821,40 @@ await page.screenshot({ path: 'dist/screenshot_mobile_atlas.png' });
 await page.setViewportSize({ width: 1400, height: 800 });
 
 await mkdir('dist', { recursive: true });
+// Regions grouped into files: one cropped picture and one metadata file per group.
+{
+  await page.click('#map');
+  const boxes = page.locator('#map-panel li input[type=checkbox]');
+  while ((await boxes.count()) < 2) await page.click('#region-add');
+  await boxes.nth(0).check();
+  await page.fill('#file-name', 'box one');
+  await page.click('#file-group');
+  await boxes.nth(1).check();
+  await page.click('#file-group');
+  assert.deepEqual(await page.locator('#map-panel li small').allTextContents(), [
+    'box_one',
+    'file_2',
+  ]);
+  await page.click('#uv-format');
+  await page.click('#menu button >> text="JSON (UV)"');
+  await page.click('#image-format');
+  await page.click('#menu button >> text="PNG"');
+  const archive = await save('#export-files');
+  const entries = await unzip(new Uint8Array(archive));
+  const names = [...entries.keys()];
+  assert.equal(names.length, 4, String(names));
+  assert.deepEqual(names.slice(2), ['file_2.png', 'file_2.json']);
+  const [picture, metadata] = entries.values();
+  const { image, size, regions } = JSON.parse(new TextDecoder().decode(metadata));
+  assert.equal(image, 'box_one.png');
+  assert.deepEqual([regions[0].x, regions[0].y], [0, 0]);
+  // PNG header: width and height of the cropped picture.
+  const header = Buffer.from(picture);
+  assert.deepEqual([header.readUInt32BE(16), header.readUInt32BE(20)], [size.w, size.h]);
+  await page.screenshot({ path: 'dist/files.png' });
+  await page.click('#map');
+}
+
 await page.screenshot({ path: 'dist/screenshot.png' });
 assert.deepEqual(errors, []);
 assert.deepEqual(
