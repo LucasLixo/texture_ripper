@@ -319,14 +319,12 @@ export function syncRegions(doc) {
   const boxes = new Map(allOutputs(doc).map(({ output }) => [output.id, bounds(output.quad)]));
   for (const region of doc.regions) {
     if (!region.links) continue;
-    const next = { ...region };
     for (const [field, id] of Object.entries(region.links)) {
       const box = boxes.get(id);
       // The link goes away with its layer; the value stays.
-      if (box) next[field] = box[field];
+      if (box) region[field] = Math.round(box[field]);
       else delete region.links[field];
     }
-    Object.assign(region, fitRegion(next, doc.atlas));
   }
 }
 

@@ -23,14 +23,14 @@ import {
   setOutputCount,
   textureSize,
 } from './core/model.js';
-import { layers, reorder } from './core/layers.js';
+import { visibleLayers, layers, reorder } from './core/layers.js';
 import { pack, packTight } from './core/pack.js';
 import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
 import { readProject, writeProject } from './io/project.js';
 import { setStamp } from './io/stamps.js';
 import { SHAPE_TYPES } from './io/content.js';
-import { UV_FORMATS, fitRegion, readRegions } from './core/uv.js';
+import { UV_FORMATS, clipRegion, fitRegion, readRegions } from './core/uv.js';
 import { FORMATS, encode } from './io/encode.js';
 import { createCanvas, decodeFile } from './io/decode.js';
 import { download, downloadOutputs, renderAtlas, renderOutput } from './io/render.js';
@@ -625,9 +625,12 @@ function removeSelected() {
   app.refresh();
 }
 
+// Images, texts and shapes are arranged; paint layers stay where they are.
+const packable = ({ selection, output }) => Boolean(selection || output.content);
+
 // Keeps every layer at its size and changes the atlas to fit them.
 function packResize() {
-  const items = allOutputs(store.doc).filter((item) => item.selection);
+  const items = allOutputs(store.doc).filter(packable);
   if (!items.length) return;
   const boxes = items.map((item) => bounds(item.output.quad));
   const result = packTight(boxes, store.doc.atlas.padding);
@@ -648,7 +651,7 @@ function packResize() {
 
 function autoPack() {
   store.change((doc) => {
-    const items = allOutputs(doc).filter((item) => item.selection);
+    const items = allOutputs(doc).filter(packable);
     const boxes = items.map((item) => bounds(item.output.quad));
     const spots = pack(boxes, doc.atlas, doc.atlas.padding);
     if (!spots) return app.notify(t('noFit'));
@@ -794,7 +797,7 @@ const actions = {
     await app.saveOutput(item);
   },
   'export-atlas': async () => {
-    await app.textures.prepare(allOutputs(store.doc), store.doc);
+    await app.textures.prepare(visibleLayers(store.doc), store.doc);
     const canvas = renderAtlas(store.doc, app.textures);
     const blob = await encode(canvas, ui.format, exportOptions());
     download(blob, `atlas.${FORMATS[ui.format].extension}`);
@@ -891,7 +894,9 @@ const actions = {
       for (const { selection, output } of allOutputs(doc)) {
         if (!selection || output.hidden) continue;
         const image = doc.images.find((i) => i.id === selection.imageId);
-        const box = fitRegion(bounds(output.quad), doc.atlas);
+        const inside = clipRegion(bounds(output.quad), doc.atlas);
+        if (!inside) continue;
+        const box = fitRegion(inside, doc.atlas);
         const same = (r) => r.x === box.x && r.y === box.y && r.w === box.w && r.h === box.h;
         if (!doc.regions.some(same))
           addRegion(doc, box, output.name || image.name.replace(/\.[^.]*$/, ''));
@@ -922,10 +927,14 @@ const actions = {
   },
   'uv-export': () => {
     const { regions, atlas } = store.doc;
-    if (!regions.length) return app.notify(t('noRegions'));
+    const exported = regions.flatMap((region) => {
+      const box = clipRegion(region, atlas);
+      return box ? [{ ...region, ...box }] : [];
+    });
+    if (!exported.length) return app.notify(t('noRegions'));
     const format = UV_FORMATS[ui.uvFormat];
     const image = `atlas.${FORMATS[ui.format].extension}`;
-    download(new Blob([format.write(regions, atlas, image)], { type: 'text/plain' }), format.file);
+    download(new Blob([format.write(exported, atlas, image)], { type: 'text/plain' }), format.file);
   },
   'uv-import': () => $('uv-file').click(),
   blend: () =>

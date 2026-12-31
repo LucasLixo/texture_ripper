@@ -109,6 +109,9 @@ export function createViewport(canvas, { draw, press, menu, panning }) {
   };
 
   canvas.addEventListener('pointerdown', (event) => {
+    // Leaving a field now applies it to what is still selected.
+    const field = document.activeElement;
+    if (field?.matches('input, textarea')) field.blur();
     ignoreMenu = event.button === 2;
     if (event.button === 2 && pointers.size) return;
     event.preventDefault();

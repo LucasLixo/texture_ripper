@@ -17,6 +17,7 @@ import {
   syncOutputs,
 } from '../src/core/model.js';
 import { rectQuad } from '../src/core/quad.js';
+import { clipRegion } from '../src/core/uv.js';
 import { packTight } from '../src/core/pack.js';
 import { snapBox } from '../src/core/snap.js';
 import { unzip, zip } from '../src/io/zip.js';
@@ -133,4 +134,20 @@ test('packing without scaling grows the atlas around the boxes', () => {
   assert.ok(width < 210 && height < 160, `${width}x${height}`);
   assert.ok(spots.every((s) => s.x + s.w + 2 <= width && s.y + s.h + 2 <= height));
   assert.equal(packTight([{ w: 9000, h: 1 }], 0), null);
+});
+
+test('a single link leaves the other fields alone, even outside the atlas', () => {
+  const doc = createDocument();
+  const image = addImage(doc, 'a.png', 100, 100);
+  const output = addSelection(doc, image.id, rectQuad(0, 0, 50, 50)).outputs[0];
+  const region = addRegion(doc, { x: 0, y: 0, w: 100, h: 10 });
+  region.links = { x: output.id };
+  output.quad = rectQuad(1000, 0, 50, 50);
+  syncRegions(doc);
+  assert.deepEqual([region.x, region.w], [1000, 100]);
+  assert.deepEqual(clipRegion(region, doc.atlas), { x: 1000, y: 0, w: 24, h: 10 });
+  assert.equal(clipRegion({ x: -20, y: 0, w: 10, h: 10 }, doc.atlas), null);
+  output.quad = rectQuad(0, 0, 50, 50);
+  syncRegions(doc);
+  assert.deepEqual([region.x, region.w], [0, 100]);
 });

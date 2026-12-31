@@ -166,7 +166,8 @@ fieldset:disabled {
 }
 .layer-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
 }
 .layer-actions button {
@@ -409,6 +410,14 @@ fieldset:disabled {
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+#preview p {
+  position: absolute;
+  inset: auto 8px 8px;
+  margin: 0;
+  color: #f28b82;
+  white-space: pre-wrap;
+  pointer-events: none;
 }
 #preview button {
   position: absolute;
@@ -686,7 +695,21 @@ svg {
     left: 8px;
     bottom: 62px;
     width: auto;
-    max-height: 55%;
+    max-height: 70%;
+  }
+  .layer-actions button {
+    min-width: 0;
+  }
+}
+/* Little height: the panels stand at the side, over the full height of the atlas. */
+@media (max-height: 500px) {
+  #layers-panel,
+  #map-panel {
+    top: 8px;
+    left: auto;
+    bottom: auto;
+    width: 250px;
+    max-height: calc(100% - 66px);
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {

@@ -25,6 +25,15 @@ export function fitRegion({ x, y, w, h }, atlas) {
   };
 }
 
+// The part of a region inside the atlas, or null. Linked regions may reach outside it.
+export function clipRegion({ x, y, w, h }, atlas) {
+  const left = Math.max(0, x);
+  const top = Math.max(0, y);
+  const width = Math.min(atlas.width, x + w) - left;
+  const height = Math.min(atlas.height, y + h) - top;
+  return width >= 1 && height >= 1 ? { x: left, y: top, w: width, h: height } : null;
+}
+
 const uvOf = ({ x, y, w, h }, atlas) => ({
   u0: round(x / atlas.width),
   v0: round(y / atlas.height),

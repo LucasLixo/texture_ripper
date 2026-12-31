@@ -1,7 +1,8 @@
 // Full window preview of the atlas exactly as exported: everything outside is cut off.
-import { allOutputs } from '../core/model.js';
+import { visibleLayers } from '../core/layers.js';
 import { createCanvas } from '../io/decode.js';
 import { renderAtlas } from '../io/render.js';
+import { t } from './i18n.js';
 import { createViewport } from './viewport.js';
 
 export function createPreview(root, app) {
@@ -38,7 +39,14 @@ export function createPreview(root, app) {
       root.hidden = false;
       // Refused in some contexts; the overlay still fills the window.
       root.requestFullscreen?.().catch(() => {});
-      await textures.prepare(allOutputs(store.doc), store.doc);
+      const message = root.querySelector('p');
+      message.textContent = '';
+      try {
+        await textures.prepare(visibleLayers(store.doc), store.doc);
+      } catch (error) {
+        // The layer is shown without its shader; the reason is told over the picture.
+        message.textContent = t('shaderFailed', { reason: t(error.message) });
+      }
       renderAtlas(store.doc, textures, atlasImage);
       view.fit({ x: 0, y: 0, w: atlasImage.width, h: atlasImage.height });
     },

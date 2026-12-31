@@ -1560,6 +1560,28 @@ await page.click('#lock-size');
 await fill('#output-width', 50);
 assert.deepEqual(await outputSize(), ['50', '40']);
 
+// A name being typed stays with its layer when the canvas is pressed.
+await page.click('#layers');
+await page.locator('#layers-panel li .name').first().click();
+await page.fill('#layer-name', 'Kept');
+await page.mouse.click(paper11.x + paper11.width / 2, paper11.y + paper11.height - 3);
+await page.locator('#layers-panel li .name').first().click();
+assert.equal(await page.inputValue('#layer-name'), 'Kept');
+await page.click('#undo');
+await page.click('#layers');
+await page.click('#map');
+await page.click('#region-add');
+await page.fill('#region-name', 'typed');
+await page.mouse.click(paper11.x + 3, paper11.y + paper11.height - 3);
+assert.equal(await page.locator('#map-panel li button').last().textContent(), 'typed');
+await page.click('#undo');
+await page.click('#undo');
+await page.click('#map');
+await page.mouse.move(paper11.x + 2, paper11.y + 2);
+await page.mouse.down();
+await page.mouse.move(paper11.x + paper11.width - 2, paper11.y + paper11.height - 2, { steps: 3 });
+await page.mouse.up();
+
 // Layers can be renamed; an empty name brings the automatic one back.
 await page.click('#layers');
 await page.locator('#layers-panel li .name').first().click();
