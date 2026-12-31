@@ -73,7 +73,8 @@ Set how many **Outputs** each selection produces, and its texture size.
 Move, resize, rotate, flip or distort each output. Corners resize (hold Shift for free resize);
 the Distort button or Ctrl+drag moves a single corner. Auto pack arranges the outputs.
 
-Outputs keep the proportions of their selection until you stretch them. In distort mode, the
+Outputs keep the proportions of their selection until you stretch them. With the lock between the
+output width and height on, changing one side changes the other. In distort mode, the
 square handles move a whole side. The rectangle button adds a selection in the part of the image
 on screen.
 

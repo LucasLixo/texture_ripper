@@ -33,6 +33,7 @@ First release of the rewrite, built as a single offline HTML file.
   keep the proportions of their selection.
 - Text and shape layers (rectangle, rounded, ellipse, triangle, star, line) with color and
   outline.
+- Lock to keep the proportions of an output.
 - Export of the atlas or a ZIP of textures as PNG, JPEG, WebP, TIFF or BMP.
 - Zoom indicator, camera tools, image focus and right button panning.
 - Mobile layout with tabs, pinch zoom and mouse mode with an analog stick.

@@ -1334,7 +1334,9 @@ await tap(32, 32);
 // Guides: one undo step each, slower in precision mode, and layers snap to them.
 await page.click('#rulers');
 const guidePixels = () =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    // Let the pending redraw happen first.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const canvas = document.querySelector('#atlas');
     const { data } = canvas.getContext('2d').getImageData(0, canvas.height - 3, canvas.width, 1);
     const found = [];
@@ -1531,6 +1533,32 @@ assert.ok((await inked()) > 3, 'typing is undoable');
 assert.equal(await page.locator('#layers-panel li .name').first().textContent(), 'IIII');
 await page.screenshot({ path: 'dist/screenshot_text.png' });
 await page.click('#layers');
+
+// With the lock on, one side of an output follows the other.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+await page.click('#rectangle');
+await fill('#texture-width', 40);
+await fill('#texture-height', 10);
+await page.click('#atlas-reset');
+const paper11 = await page.locator('#atlas').boundingBox();
+await page.mouse.move(paper11.x + 2, paper11.y + 2);
+await page.mouse.down();
+await page.mouse.move(paper11.x + paper11.width - 2, paper11.y + paper11.height - 2, { steps: 3 });
+await page.mouse.up();
+const outputSize = async () => [
+  await page.inputValue('#output-width'),
+  await page.inputValue('#output-height'),
+];
+await page.click('#lock-size');
+await fill('#output-width', 80);
+assert.deepEqual(await outputSize(), ['80', '20']);
+await fill('#output-height', 40);
+assert.deepEqual(await outputSize(), ['160', '40']);
+await page.click('#lock-size');
+await fill('#output-width', 50);
+assert.deepEqual(await outputSize(), ['50', '40']);
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

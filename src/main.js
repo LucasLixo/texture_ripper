@@ -107,6 +107,8 @@ const ui = {
   panel: null,
   regionId: null,
   rulers: false,
+  // Width and height of outputs change together.
+  lockSize: false,
   // Guides follow the pointer slowly, for exact positions.
   precise: false,
   // Pivot of rotations: relative position { x, y } or { free: point }.
@@ -242,6 +244,12 @@ app.refresh = () => {
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
   $('rulers').classList.toggle('active', ui.rulers);
+  $('lock-size').classList.toggle('active', ui.lockSize);
+  const lockIcon = ui.lockSize ? 'lock' : 'lock_open';
+  if ($('lock-size').dataset.icon !== lockIcon) {
+    $('lock-size').dataset.icon = lockIcon;
+    $('lock-size').innerHTML = icons[lockIcon];
+  }
   $('ruler-precision').hidden = !ui.rulers;
   $('ruler-precision').classList.toggle('active', ui.precise);
   $('anchor').classList.toggle('active', ui.placingAnchor);
@@ -508,7 +516,16 @@ async function replaceWith(file) {
   sourceView.fit();
 }
 
-const SETTINGS = ['format', 'quality', 'uvFormat', 'rulers', 'anchor', 'brush', 'color'];
+const SETTINGS = [
+  'lockSize',
+  'format',
+  'quality',
+  'uvFormat',
+  'rulers',
+  'anchor',
+  'brush',
+  'color',
+];
 
 async function saveProject() {
   const settings = Object.fromEntries(SETTINGS.map((key) => [key, ui[key]]));
@@ -781,6 +798,10 @@ const actions = {
     ui.rulers = !ui.rulers;
     app.refresh();
   },
+  'lock-size': () => {
+    ui.lockSize = !ui.lockSize;
+    app.refresh();
+  },
   'ruler-precision': () => {
     ui.precise = !ui.precise;
     app.refresh();
@@ -950,7 +971,8 @@ for (const [id, key] of [
 ]) {
   onOutputs(id, (quad, value) => {
     const factor = Math.max(1, value) / sizeOf(quad)[key];
-    const [sx, sy] = key === 'w' ? [factor, 1] : [1, factor];
+    // Locked, the other side follows by the same factor.
+    const [sx, sy] = ui.lockSize ? [factor, factor] : key === 'w' ? [factor, 1] : [1, factor];
     return scale(quad, quad[0], sx, sy, angleOf(quad));
   });
 }

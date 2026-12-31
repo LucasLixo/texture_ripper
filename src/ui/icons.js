@@ -70,9 +70,13 @@ import gps_fixed from '@material-design-icons/svg/filled/gps_fixed.svg';
 import category from '@material-design-icons/svg/filled/category.svg';
 import format_bold from '@material-design-icons/svg/filled/format_bold.svg';
 import format_italic from '@material-design-icons/svg/filled/format_italic.svg';
+import lock from '@material-design-icons/svg/filled/lock.svg';
+import lock_open from '@material-design-icons/svg/filled/lock_open.svg';
 
 export const icons = {
   add_photo_alternate,
+  lock_open,
+  lock,
   category,
   format_bold,
   format_italic,

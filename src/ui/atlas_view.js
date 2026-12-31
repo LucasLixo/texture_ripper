@@ -390,7 +390,8 @@ export function createAtlasView(canvas, app) {
       const to = local(world);
       let sx = Math.abs(from.x) > 1e-6 ? to.x / from.x : 1;
       let sy = Math.abs(from.y) > 1e-6 ? to.y / from.y : 1;
-      if (!event.shiftKey) {
+      // Shift stretches freely, unless the proportions are locked.
+      if (!event.shiftKey || ui.lockSize) {
         const uniform = (to.x * from.x + to.y * from.y) / (from.x * from.x + from.y * from.y);
         sx = uniform;
         sy = uniform;

@@ -175,6 +175,7 @@ export const messages = {
     shape_triangle: 'Triangle',
     shape_star: 'Star',
     shape_line: 'Line',
+    lockSize: 'Lock proportions',
   },
   pt: {
     source: 'Origem',
@@ -350,6 +351,7 @@ export const messages = {
     shape_triangle: 'Tri\u00e2ngulo',
     shape_star: 'Estrela',
     shape_line: 'Linha',
+    lockSize: 'Travar propor\u00e7\u00e3o',
   },
   es: {
     source: 'Origen',
@@ -525,6 +527,7 @@ export const messages = {
     shape_triangle: 'Tri\u00e1ngulo',
     shape_star: 'Estrella',
     shape_line: 'L\u00ednea',
+    lockSize: 'Bloquear proporciones',
   },
 };
 
