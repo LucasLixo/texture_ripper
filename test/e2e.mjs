@@ -1731,6 +1731,44 @@ await page.click('#redo');
 (await probe12()).forEach((pixel, i) => isColor(pixel, beforeMerge[i]));
 await page.click('#layers');
 
+// Erasing the border of the selected layer never moves on to the layer below.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(400);
+await page.click('#rectangle');
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+const at13 = async (x, y) => {
+  const box = await page.locator('#atlas').boundingBox();
+  const zoom = (Math.min(box.width, box.height) / 64) * 0.92;
+  return [box.x + box.width / 2 + (x - 32) * zoom, box.y + box.height / 2 + (y - 32) * zoom];
+};
+await page.click('#layers');
+await page.click('#layer-new'); // covers the whole atlas, below after reordering
+await page.click('#layers');
+await page.click('#paint');
+await page.click('#paint-color');
+await page.fill('#picker .code input', '#0000ff');
+await page.press('#picker .code input', 'Enter');
+await fill('#brush', 80);
+await page.mouse.click(...(await at13(32, 32)));
+await page.click('#paint');
+await page.click('#layers');
+await page.click('#to-back');
+await page.locator('#layers-panel li .name').first().click(); // the red square, on top
+await page.click('#layers');
+const colorAt = async (x, y) => (await inspect(await save('#export-atlas'), [[x, y]])).pixels[0];
+const under13 = await colorAt(48, 16);
+isColor(under13, [0, 0, 255, 255]);
+isColor(await colorAt(31, 16), [255, 0, 0, 255]);
+await page.click('#erase');
+await fill('#brush', 8);
+await page.mouse.click(...(await at13(34, 16))); // just right of the 32 px square
+isColor(await colorAt(31, 16), [0, 0, 255, 255]); // erased: the blue below shows
+isColor(await colorAt(48, 16), under13); // the layer below is untouched
+await page.click('#erase');
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

@@ -548,10 +548,12 @@ export function createAtlasView(canvas, app) {
     );
   };
 
-  // Painting goes to the selected layer when the stroke starts on it, else to the top one.
+  // Brush tools keep to the selected layer, also when the press falls just outside it, as
+  // happens when working on its border. Without a selection, the top layer under the press.
   const paintTarget = (world) => {
     const found = under(world);
-    return found.find((item) => ui.outputIds.has(item.output.id)) ?? found[0];
+    const chosen = selected();
+    return found.find((item) => ui.outputIds.has(item.output.id)) ?? chosen[0] ?? found[0];
   };
 
   function press(world, screen, event) {
