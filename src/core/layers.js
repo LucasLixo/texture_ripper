@@ -51,3 +51,17 @@ export function reorder(doc, ids, action) {
   }
   next.forEach((output, i) => (output.z = slots[i]));
 }
+
+// Puts the outputs in `ids` at `position` of the list shown to the user, which starts with the
+// top layer: 0 is above all, the number of layers is below all.
+export function moveLayers(doc, ids, position) {
+  const list = layers(doc)
+    .map((item) => item.output)
+    .reverse();
+  const slots = list.map((output) => output.z);
+  const moving = list.filter((output) => ids.has(output.id));
+  const rest = list.filter((output) => !ids.has(output.id));
+  const at = position - list.slice(0, position).filter((output) => ids.has(output.id)).length;
+  rest.splice(at, 0, ...moving);
+  rest.forEach((output, i) => (output.z = slots[i]));
+}

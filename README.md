@@ -107,6 +107,9 @@ button (or Shift) makes guides move ten times slower.
 The shape button of the layers panel adds a text or a shape layer. Change its color, outline,
 font and text in the same panel; move, resize, rotate and filter it like any layer.
 
+In the layers panel, double click (or double tap) a name to rename it, and drag a row to reorder it
+(on touch, hold first).
+
 The layers panel can merge a layer with the one below it; filters, painting, opacity and blend
 modes are baked into the result. Two tools make a new layer out of what the atlas shows: drag a
 rectangle, or click with the automatic selection (W), which takes the connected pixels within the

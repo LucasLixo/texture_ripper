@@ -297,13 +297,6 @@ app.refresh = () => {
   $('layer-settings').disabled = !selected.length;
   $('layer-duplicate').disabled = !selected.length;
   $('layer-delete').disabled = !selected.length;
-  const only = ui.outputIds.size === 1 ? findOutput(doc, [...ui.outputIds][0]) : null;
-  $('layer-name').disabled = !only;
-  show('layer-name', only?.output.name ?? '');
-  // The automatic name shows while there is no own one.
-  $('layer-name').placeholder = only
-    ? layerLabel(doc, { ...only, output: { ...only.output, name: '' } })
-    : '';
   const content = contents(doc)[0]?.content;
   // A stored picture has nothing to set.
   $('content-settings').hidden = !content || content.type === 'image';
@@ -1096,14 +1089,6 @@ $('opacity-range').addEventListener('input', (event) => setOpacity(Number(event.
 onNumber('content-outline', (doc, value) =>
   setContent(doc, { outline: clamp(Math.round(value), 0, 256) }),
 );
-$('layer-name').addEventListener('change', () => {
-  const name = $('layer-name').value.trim().slice(0, 80);
-  store.change((doc) => {
-    for (const id of ui.outputIds) findOutput(doc, id).output.name = name;
-  });
-  $('layer-name').blur();
-  app.refresh();
-});
 $('content-text').addEventListener('input', (event) => {
   store.change((doc) => setContent(doc, { text: event.target.value }), 'content text');
 });

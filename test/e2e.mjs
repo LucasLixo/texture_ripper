@@ -1564,12 +1564,16 @@ await fill('#output-width', 50);
 assert.deepEqual(await outputSize(), ['50', '40']);
 
 // A name being typed stays with its layer when the canvas is pressed.
+const layerName = page.locator('#layers-panel ol input');
+const editName = async () => {
+  await page.waitForTimeout(450);
+  await page.locator('#layers-panel li .name').first().dblclick();
+};
 await page.click('#layers');
-await page.locator('#layers-panel li .name').first().click();
-await page.fill('#layer-name', 'Kept');
+await editName();
+await layerName.fill('Kept');
 await page.mouse.click(paper11.x + paper11.width / 2, paper11.y + paper11.height - 3);
-await page.locator('#layers-panel li .name').first().click();
-assert.equal(await page.inputValue('#layer-name'), 'Kept');
+assert.equal(await page.locator('#layers-panel li .name').first().textContent(), 'Kept');
 await page.click('#undo');
 await page.click('#layers');
 await page.click('#map');
@@ -1587,10 +1591,10 @@ await page.mouse.up();
 
 // Layers can be renamed; an empty name brings the automatic one back.
 await page.click('#layers');
-await page.locator('#layers-panel li .name').first().click();
-assert.equal(await page.getAttribute('#layer-name', 'placeholder'), '1.1 red.png');
-await page.fill('#layer-name', 'Door');
-await page.press('#layer-name', 'Enter');
+await editName();
+assert.equal(await layerName.getAttribute('placeholder'), '1.1 red.png');
+await layerName.fill('Door');
+await layerName.press('Enter');
 assert.equal(await page.locator('#layers-panel li .name').first().textContent(), 'Door');
 await page.click('#undo');
 assert.equal(await page.locator('#layers-panel li .name').first().textContent(), '1.1 red.png');
@@ -1701,8 +1705,9 @@ assert.equal(await page.isDisabled('#region-name'), true);
 await page.click('#map');
 await page.click('#layers');
 await page.locator('#layers-panel li .name').first().click();
-await page.fill('#layer-name', 'Stairs');
-await page.press('#layer-name', 'Enter');
+await page.locator('#layers-panel li .name').first().dblclick();
+await page.locator('#layers-panel ol input').fill('Stairs');
+await page.locator('#layers-panel ol input').press('Enter');
 await page.click('#layer-duplicate');
 await page.click('#map');
 assert.deepEqual(await regionNames(), ['1.1 quadrants.png', 'Stairs', 'Stairs_2']);
@@ -1771,6 +1776,27 @@ await page.mouse.click(...(await at13(34, 16))); // just right of the 32 px squa
 isColor(await colorAt(31, 16), [0, 0, 255, 255]); // erased: the blue below shows
 isColor(await colorAt(48, 16), under13); // the layer below is untouched
 await page.click('#erase');
+
+// Rows are reordered by dragging them.
+{
+  await page.reload();
+  await page.click('#layers');
+  await page.click('#layer-new');
+  await page.click('#layer-new');
+  await page.click('#layer-new');
+  const order = () => page.locator('#layers-panel li .name').allTextContents();
+  const startOrder = await order();
+  const rowBox = (i) => page.locator('#layers-panel ol li').nth(i).boundingBox();
+  const [top, bottom] = [await rowBox(0), await rowBox(2)];
+  await page.mouse.move(top.x + 80, top.y + top.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bottom.x + 80, bottom.y + bottom.height - 2, { steps: 5 });
+  await page.mouse.up();
+  assert.deepEqual(await order(), [startOrder[1], startOrder[2], startOrder[0]]);
+  await page.click('#undo');
+  assert.deepEqual(await order(), startOrder);
+  await page.click('#layers');
+}
 
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');

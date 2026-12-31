@@ -36,7 +36,7 @@ First release of the rewrite, built as a single offline HTML file.
 - Lock per layer to keep the proportions of an output, also when its selection changes.
 - UV region fields can each be linked to a layer.
 - Packing that resizes the atlas and keeps the layer sizes.
-- Layers can be renamed.
+- Layers are renamed in place (double click or double tap) and reordered by dragging.
 - Automatic UV mapping that follows the layers, merging with the layer below, and rectangle and
   automatic cuts that make new layers.
 - Brush, eraser and stamp keep to the selected layer, also when pressed just outside it.
