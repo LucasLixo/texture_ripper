@@ -22,6 +22,8 @@ export const createDocument = () => ({
   // Custom WGSL filters and the UV regions of the atlas.
   shaders: [],
   regions: [],
+  // While on, one region per layer is kept up to date (`region.auto` is the layer id).
+  autoMap: false,
   // Ruler guide lines: { id, axis: 'x' | 'y', pos } in atlas pixels.
   guides: [],
   atlas: { width: 1024, height: 1024, padding: 0, transparent: true, background: '#e0e0e0' },
@@ -146,20 +148,51 @@ export function mergedLayer(doc, lowerId, upperId, box, stamp, name) {
   return merged;
 }
 
-// One region per layer, linked to it on every field. Layers already mapped are skipped.
-export function mapLayers(doc, items, nameOf) {
-  const added = [];
+const FIELDS = ['x', 'y', 'w', 'h'];
+
+// The layers that automatic mapping covers: the visible ones that show something.
+export const mappable = (doc) =>
+  allOutputs(doc)
+    .filter(
+      ({ selection, output }) =>
+        !output.hidden && (selection || output.content || output.strokes?.length),
+    )
+    .sort((a, b) => a.output.z - b.output.z);
+
+// Turns automatic mapping on. Regions already linked to a whole layer are taken over, so that
+// mapping again replaces them instead of adding more.
+export function startAutoMap(doc) {
+  doc.autoMap = true;
+  const taken = new Set(doc.regions.map((region) => region.auto));
+  doc.regions = doc.regions.filter((region) => {
+    const id = region.links?.x;
+    const whole = id !== undefined && FIELDS.every((field) => region.links[field] === id);
+    if (region.auto !== undefined || !whole) return true;
+    if (taken.has(id)) return false;
+    taken.add(id);
+    region.auto = id;
+    return true;
+  });
+}
+
+// One region per layer, linked on every field and named like the layer.
+export function syncAutoMap(doc, nameOf) {
+  if (!doc.autoMap) return;
+  const items = mappable(doc);
+  const wanted = new Set(items.map((item) => item.output.id));
+  doc.regions = doc.regions.filter(
+    (region) => region.auto === undefined || wanted.has(region.auto),
+  );
   for (const item of items) {
     const { id, quad } = item.output;
-    const mapped = doc.regions.some((region) =>
-      ['x', 'y', 'w', 'h'].every((field) => region.links?.[field] === id),
-    );
-    if (mapped) continue;
-    const region = addRegion(doc, bounds(quad), nameOf(item));
-    region.links = { x: id, y: id, w: id, h: id };
-    added.push(region);
+    let region = doc.regions.find((r) => r.auto === id);
+    if (!region) {
+      region = addRegion(doc, bounds(quad));
+      region.auto = id;
+    }
+    region.links = Object.fromEntries(FIELDS.map((field) => [field, id]));
+    region.name = uniqueName(doc, nameOf(doc, item), region.id);
   }
-  return added;
 }
 
 // Copies layers on top, painting included. A copy of an output counts as one more output of
@@ -322,6 +355,7 @@ export function adoptDocument(saved) {
   }
   for (const region of doc.regions) {
     for (const [field, id] of Object.entries(region.links ?? {})) region.links[field] = moved(id);
+    if (region.auto !== undefined) region.auto = moved(region.auto);
   }
   lastId = base + top;
   return { doc, idOf: (savedId) => savedId + base };
@@ -370,8 +404,9 @@ export function syncRegions(doc) {
 }
 
 // Keeps everything that follows something else up to date.
-export function syncDocument(doc) {
+export function syncDocument(doc, nameOf) {
   syncOutputs(doc);
+  syncAutoMap(doc, nameOf);
   syncRegions(doc);
 }
 

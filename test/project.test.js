@@ -10,6 +10,8 @@ import {
   adoptDocument,
   createDocument,
   replaceImage,
+  startAutoMap,
+  syncDocument,
   addRegion,
   removeLayers,
   syncRegions,
@@ -150,4 +152,36 @@ test('a single link leaves the other fields alone, even outside the atlas', () =
   output.quad = rectQuad(0, 0, 50, 50);
   syncRegions(doc);
   assert.deepEqual([region.x, region.w], [0, 100]);
+});
+
+test('automatic mapping follows the layers and never doubles a region', () => {
+  const doc = createDocument();
+  const image = addImage(doc, 'a.png', 100, 100);
+  const output = addSelection(doc, image.id, rectQuad(0, 0, 20, 30)).outputs[0];
+  const manual = addRegion(doc, { x: 1, y: 1, w: 5, h: 5 }, 'mine');
+  const nameOf = (_, item) => item.output.name ?? 'layer';
+  startAutoMap(doc);
+  syncDocument(doc, nameOf);
+  startAutoMap(doc);
+  syncDocument(doc, nameOf);
+  assert.deepEqual(
+    doc.regions.map((r) => r.name),
+    ['mine', 'layer'],
+  );
+  output.name = 'door';
+  output.quad = rectQuad(10, 10, 40, 40);
+  const extra = addBlankLayer(doc);
+  extra.content = { type: 'rect' };
+  syncDocument(doc, nameOf);
+  assert.deepEqual(
+    doc.regions.map((r) => [r.name, r.x, r.w]),
+    [
+      ['mine', 1, 5],
+      ['door', 10, 40],
+      ['layer', 0, 1024],
+    ],
+  );
+  removeLayers(doc, new Set([output.id, extra.id]));
+  syncDocument(doc, nameOf);
+  assert.deepEqual(doc.regions, [manual]);
 });

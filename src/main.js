@@ -6,7 +6,8 @@ import {
   addBlankLayer,
   addContentLayer,
   addRasterLayer,
-  mapLayers,
+  startAutoMap,
+  mappable,
   mergedLayer,
   addFilter,
   addRegion,
@@ -85,7 +86,7 @@ const prefs = {
   },
 };
 
-const store = createStore(createDocument(), syncDocument);
+const store = createStore(createDocument(), (doc) => syncDocument(doc, layerLabel));
 const ui = {
   imageId: null,
   selectionId: null,
@@ -278,6 +279,9 @@ app.refresh = () => {
   $('add-filter').disabled = !selected.length;
   const region = doc.regions.find((r) => r.id === ui.regionId);
   $('region-settings').disabled = !region;
+  $('region-map').classList.toggle('active', doc.autoMap);
+  // The name of an automatic region is the one of its layer.
+  $('region-name').disabled = doc.autoMap && region?.auto !== undefined;
   show('region-name', region?.name ?? '');
   for (const key of ['x', 'y', 'w', 'h']) {
     show(`region-${key}`, region?.[key] ?? '');
@@ -621,7 +625,7 @@ async function loadFiles(files) {
 function removeSelected() {
   if (app.pane === 'atlas' && ui.panel === 'map') {
     if (!ui.regionId) return;
-    store.change((doc) => (doc.regions = doc.regions.filter((r) => r.id !== ui.regionId)));
+    deleteRegion();
   } else if (app.pane === 'atlas') {
     if (!ui.outputIds.size) return;
     store.change((doc) => removeLayers(doc, ui.outputIds));
@@ -641,6 +645,17 @@ function removeSelected() {
 
 // Images, texts and shapes are arranged; paint layers stay where they are.
 const packable = ({ selection, output }) => Boolean(selection || output.content);
+
+// Removing an automatic region would bring it back at once, so it also turns mapping off.
+function deleteRegion() {
+  const region = store.doc.regions.find((r) => r.id === ui.regionId);
+  if (!region) return;
+  if (store.doc.autoMap && region.auto !== undefined) app.notify(t('autoMapOff'));
+  store.change((doc) => {
+    if (region.auto !== undefined) doc.autoMap = false;
+    doc.regions = doc.regions.filter((r) => r.id !== region.id);
+  });
+}
 
 // The selected layer and the visible one right below it, or null.
 function mergePair(doc) {
@@ -959,20 +974,8 @@ const actions = {
       }
     }),
   'region-map': () => {
-    const items = layers(store.doc).filter(
-      // An empty paint layer has nothing to map.
-      ({ selection, output }) =>
-        !output.hidden && (selection || output.content || output.strokes?.length),
-    );
-    if (!items.length) return app.notify(t('addFirst'));
-    store.change((doc) => {
-      mapLayers(doc, items, (item) => {
-        const image = doc.images.find((i) => i.id === item.selection?.imageId);
-        return image
-          ? item.output.name || image.name.replace(/\.[^.]*$/, '')
-          : layerLabel(doc, item);
-      });
-    });
+    if (!mappable(store.doc).length) return app.notify(t('addFirst'));
+    store.change(startAutoMap);
   },
   'region-add': () => {
     store.change((doc) => {
@@ -988,8 +991,7 @@ const actions = {
   'region-link-w': () => chooseLink('region-link-w', ['w']),
   'region-link-h': () => chooseLink('region-link-h', ['h']),
   'region-link-all': () => chooseLink('region-link-all', ['x', 'y', 'w', 'h']),
-  'region-delete': () =>
-    store.change((doc) => (doc.regions = doc.regions.filter((r) => r.id !== ui.regionId))),
+  'region-delete': () => deleteRegion(),
   'uv-format': () => {
     const labels = Object.fromEntries(Object.entries(UV_FORMATS).map(([k, f]) => [k, f.label]));
     showChoices('uv-format', labels, ui.uvFormat, (format) => {

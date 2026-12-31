@@ -185,9 +185,10 @@ export const messages = {
     wand: 'Automatic selection to a new layer (W)',
     tolerance: 'Tolerance %',
     nothingToCut: 'Nothing visible there to cut.',
-    mapLayers: 'Map every layer 1:1 (linked)',
+    mapLayers: 'Automatic mapping: one region per layer, kept up to date',
     mergeDown: 'Merge with the layer below',
     shape_image: 'Cutout',
+    autoMapOff: 'Automatic mapping turned off.',
   },
   pt: {
     source: 'Origem',
@@ -373,9 +374,10 @@ export const messages = {
     wand: 'Sele\u00e7\u00e3o autom\u00e1tica para nova camada (W)',
     tolerance: 'Toler\u00e2ncia %',
     nothingToCut: 'N\u00e3o h\u00e1 nada vis\u00edvel ali para recortar.',
-    mapLayers: 'Mapear cada camada 1:1 (vinculado)',
+    mapLayers: 'Mapeamento autom\u00e1tico: uma regi\u00e3o por camada, sempre atualizada',
     mergeDown: 'Mesclar com a camada de baixo',
     shape_image: 'Recorte',
+    autoMapOff: 'Mapeamento autom\u00e1tico desligado.',
   },
   es: {
     source: 'Origen',
@@ -561,9 +563,10 @@ export const messages = {
     wand: 'Selecci\u00f3n autom\u00e1tica a una capa nueva (W)',
     tolerance: 'Tolerancia %',
     nothingToCut: 'No hay nada visible ah\u00ed para recortar.',
-    mapLayers: 'Mapear cada capa 1:1 (vinculado)',
+    mapLayers: 'Mapeo autom\u00e1tico: una regi\u00f3n por capa, siempre actualizada',
     mergeDown: 'Combinar con la capa inferior',
     shape_image: 'Recorte',
+    autoMapOff: 'Mapeo autom\u00e1tico desactivado.',
   },
 };
 

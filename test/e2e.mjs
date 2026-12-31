@@ -1684,15 +1684,31 @@ isColor(seen[1], colors[0]);
 isColor(seen[2], colors[1]);
 assert.equal(seen[3][3], 0);
 
-// Every layer gets one linked region; asking again adds none.
+// Automatic mapping: one region per layer, with its name, kept up to date.
 await page.click('#map');
 await page.click('#region-map');
-assert.equal(await page.locator('#map-panel li').count(), 2);
+const regionNames = () => page.locator('#map-panel li button').allTextContents();
+assert.deepEqual(await regionNames(), ['1.1 quadrants.png', 'Cutout']);
 await page.click('#region-map');
-assert.equal(await page.locator('#map-panel li').count(), 2);
+assert.equal(await page.locator('#map-panel li').count(), 2, 'mapping again replaces');
 await page.locator('#map-panel li button').last().click();
 assert.equal(await page.inputValue('#region-h'), '32');
 assert.equal(await page.isDisabled('#region-x'), true);
+assert.equal(await page.isDisabled('#region-name'), true);
+await page.click('#map');
+await page.click('#layers');
+await page.locator('#layers-panel li .name').first().click();
+await page.fill('#layer-name', 'Stairs');
+await page.press('#layer-name', 'Enter');
+await page.click('#layer-duplicate');
+await page.click('#map');
+assert.deepEqual(await regionNames(), ['1.1 quadrants.png', 'Stairs', 'Stairs_2']);
+await page.click('#layers');
+await page.locator('#layers-panel li .name').first().click(); // the copy, on top
+await page.click('#layer-delete');
+await page.click('#map');
+assert.deepEqual(await regionNames(), ['1.1 quadrants.png', 'Stairs']);
+for (let i = 0; i < 3; i++) await page.click('#undo'); // deletion, duplication, name
 await page.click('#map');
 
 // Merging bakes the filter of the upper layer and keeps the picture.

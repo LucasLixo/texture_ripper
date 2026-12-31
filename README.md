@@ -109,8 +109,9 @@ font and text in the same panel; move, resize, rotate and filter it like any lay
 The layers panel can merge a layer with the one below it; filters, painting, opacity and blend
 modes are baked into the result. Two tools make a new layer out of what the atlas shows: drag a
 rectangle, or click with the automatic selection (W), which takes the connected pixels within the
-tolerance (100 takes the whole object). In the UV map, one button creates a linked region for every
-layer.
+tolerance (100 takes the whole object). In the UV map, the automatic mapping button keeps one linked region per
+layer, named like it, as layers are added, moved, renamed or removed; deleting one of those regions
+turns it off.
 
 ### 4. Filters and custom shaders
 
