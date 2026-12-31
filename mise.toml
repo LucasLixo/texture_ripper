@@ -1,0 +1,58 @@
+[tools]
+node = "24.24.0"
+
+[tasks.install]
+description = "Install dependencies from the lockfile"
+run = "npm ci"
+
+[tasks.build]
+description = "Build the standalone HTML file into dist/"
+run = "node scripts/build.mjs"
+
+[tasks.dev]
+description = "Rebuild on every change"
+run = "node scripts/build.mjs --watch"
+
+[tasks.lint]
+description = "Run ESLint and Prettier checks"
+run = ["npx eslint .", "npx prettier --check ."]
+
+[tasks.format]
+description = "Format all files"
+run = "npx prettier --write ."
+
+[tasks.test]
+description = "Run unit tests"
+run = "node --test test/*.test.js"
+
+[tasks.ascii]
+description = "Fail if any source or built file is not pure ASCII"
+depends = ["build"]
+run = "node scripts/check_ascii.mjs"
+
+[tasks.e2e-setup]
+description = "Download the headless browser used by the e2e task"
+run = "npx playwright install chromium"
+
+[tasks.e2e]
+description = "Drive the built file in a headless browser, offline"
+depends = ["build"]
+run = "node test/e2e.mjs"
+
+[tasks.banner]
+description = "Render the repository banner (docs/banner.png, 1280x640)"
+run = "node scripts/banner.mjs"
+
+[tasks.screenshots]
+description = "Render the README screenshots into docs/screenshots"
+depends = ["build"]
+run = "node scripts/screenshots.mjs"
+
+[tasks.release-files]
+description = "Collect the release files into dist/release"
+depends = ["build"]
+run = "node scripts/release.mjs"
+
+[tasks.check]
+description = "Lint, unit tests, build and ASCII check"
+depends = ["lint", "test", "ascii"]

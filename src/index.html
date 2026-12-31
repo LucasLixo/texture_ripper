@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <title>Texture Ripper</title>
+    <link rel="icon" type="image/svg+xml" href="__FAVICON__" />
+    <style>
+      __STYLE__
+    </style>
+  </head>
+  <body data-tab="source">
+    <input
+      id="files"
+      type="file"
+      multiple
+      accept="image/*,.heic,.heif,.tif,.tiff,.svg,.zip"
+      hidden
+    />
+    <input id="replace-file" type="file" accept="image/*,.heic,.heif,.tif,.tiff,.svg" hidden />
+    <input id="project-file" type="file" accept=".zip,application/zip" hidden />
+    <nav>
+      <button
+        id="tab-source"
+        class="tab active"
+        data-tab-button="source"
+        data-i18n-title="source"
+        data-icon="image"
+      >
+        <span data-i18n="source"></span>
+      </button>
+      <button
+        id="tab-atlas"
+        class="tab"
+        data-tab-button="atlas"
+        data-i18n-title="atlas"
+        data-icon="grid_view"
+      >
+        <span data-i18n="atlas"></span>
+      </button>
+      <span class="spacer"></span>
+      <button id="project" data-icon="folder_open" data-i18n-title="project"></button>
+      <button id="mouse" data-icon="mouse" data-i18n-title="mouseMode"></button>
+      <button id="language" data-icon="translate" data-i18n-title="language"></button>
+      <button id="delete" data-icon="delete" data-i18n-title="delete"></button>
+      <button id="undo" data-icon="undo" data-i18n-title="undo"></button>
+      <button id="redo" data-icon="redo" data-i18n-title="redo"></button>
+      <button id="fit" data-icon="fit_screen" data-i18n-title="fit"></button>
+    </nav>
+    <main>
+      <section id="source-section">
+        <header>
+          <button id="open" data-icon="add_photo_alternate" data-i18n-title="open"></button>
+          <button id="rectangle" data-icon="crop_square" data-i18n-title="rectangle"></button>
+          <button id="straight" data-icon="crop_landscape" data-i18n-title="straight"></button>
+          <button id="draw" data-icon="polyline" data-i18n-title="draw"></button>
+          <button id="replace" data-icon="find_replace" data-i18n-title="replaceImage"></button>
+        </header>
+        <div class="stage">
+          <canvas id="source"></canvas>
+          <p id="hint" data-i18n="hint"></p>
+          <div class="zoom">
+            <span data-icon="zoom_in"></span>
+            <output id="source-zoom"></output>
+            <button id="source-pan" data-icon="pan_tool" data-i18n-title="pan"></button>
+            <button id="focus" data-icon="image_search" data-i18n-title="focusImage"></button>
+            <button
+              id="source-reset"
+              data-icon="center_focus_strong"
+              data-i18n-title="resetView"
+            ></button>
+          </div>
+        </div>
+        <footer>
+          <fieldset id="selection-panel" disabled>
+            <label
+              ><span data-i18n="outputs"></span> <input id="count" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="textureW"></span>
+              <input id="texture-width" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="height"></span>
+              <input id="texture-height" type="text" autocomplete="off"
+            /></label>
+            <button id="auto-size" data-icon="restart_alt" data-i18n-title="autoSize"></button>
+          </fieldset>
+        </footer>
+      </section>
+      <div
+        id="splitter"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        data-i18n-title="splitter"
+      >
+        <button
+          id="split-center"
+          data-icon="align_horizontal_center"
+          data-i18n-title="splitCenter"
+        ></button>
+      </div>
+      <section id="atlas-section">
+        <header>
+          <label
+            ><span data-i18n="width"></span> <input id="atlas-width" type="text" autocomplete="off"
+          /></label>
+          <label
+            ><span data-i18n="height"></span>
+            <input id="atlas-height" type="text" autocomplete="off"
+          /></label>
+          <label
+            ><span data-i18n="padding"></span> <input id="padding" type="text" autocomplete="off"
+          /></label>
+          <button id="pack" data-icon="dashboard" data-i18n-title="pack"></button>
+          <button id="pack-resize" data-icon="aspect_ratio" data-i18n-title="packResize"></button>
+          <button id="rulers" data-icon="straighten" data-i18n-title="rulers"></button>
+          <button
+            id="ruler-precision"
+            data-icon="gps_fixed"
+            data-i18n-title="precision"
+            hidden
+          ></button>
+          <button id="preview-open" data-icon="fullscreen" data-i18n-title="preview"></button>
+          <span class="spacer"></span>
+          <label
+            ><input id="transparent" type="checkbox" /> <span data-i18n="transparent"></span
+          ></label>
+          <button id="background" class="swatch" data-i18n-title="background"></button>
+          <button id="format" data-i18n-title="format"></button>
+          <label id="quality-field">
+            <span data-i18n="quality"></span> <input id="quality" type="text" autocomplete="off" />
+          </label>
+          <button
+            id="export-textures"
+            data-icon="folder_zip"
+            data-i18n-title="saveTextures"
+          ></button>
+          <button id="export-atlas" data-icon="download" data-i18n-title="saveAtlas"></button>
+        </header>
+        <div class="stage">
+          <canvas id="atlas"></canvas>
+          <aside id="layers-panel" hidden>
+            <div class="layer-actions">
+              <button id="layer-new" data-icon="add" data-i18n-title="newLayer"></button>
+              <button id="layer-shape" data-icon="category" data-i18n-title="newShape"></button>
+              <button
+                id="layer-duplicate"
+                data-icon="library_add"
+                data-i18n-title="duplicate"
+              ></button>
+              <button id="layer-delete" data-icon="delete" data-i18n-title="deleteLayer"></button>
+              <button id="layer-merge" data-icon="merge" data-i18n-title="mergeDown"></button>
+            </div>
+            <fieldset id="content-settings" hidden>
+              <textarea id="content-text" rows="2" data-i18n-title="textContent"></textarea>
+              <div class="content-row">
+                <button id="content-color" class="swatch" data-i18n-title="fillColor"></button>
+                <button id="content-font" data-i18n-title="font"></button>
+                <button id="content-bold" data-icon="format_bold" data-i18n-title="bold"></button>
+                <button
+                  id="content-italic"
+                  data-icon="format_italic"
+                  data-i18n-title="italic"
+                ></button>
+              </div>
+              <label
+                ><span data-i18n="outline"></span>
+                <input id="content-outline" type="text" autocomplete="off"
+              /></label>
+            </fieldset>
+            <fieldset id="layer-settings" disabled>
+              <button id="blend" data-i18n-title="blend"></button>
+              <label>
+                <span data-i18n="opacity"></span>
+                <input id="opacity" type="text" autocomplete="off" />
+              </label>
+              <input id="opacity-range" type="range" min="0" max="100" data-i18n-title="opacity" />
+              <div class="order">
+                <button
+                  id="to-front"
+                  data-icon="vertical_align_top"
+                  data-i18n-title="toFront"
+                ></button>
+                <button
+                  id="forward"
+                  data-icon="keyboard_arrow_up"
+                  data-i18n-title="forward"
+                ></button>
+                <button
+                  id="backward"
+                  data-icon="keyboard_arrow_down"
+                  data-i18n-title="backward"
+                ></button>
+                <button
+                  id="to-back"
+                  data-icon="vertical_align_bottom"
+                  data-i18n-title="toBack"
+                ></button>
+              </div>
+            </fieldset>
+            <div class="filters">
+              <button id="add-filter" data-icon="auto_fix_high">
+                <span data-i18n="addFilter"></span>
+              </button>
+              <ul id="filters"></ul>
+            </div>
+            <ol></ol>
+          </aside>
+          <aside id="map-panel" hidden>
+            <div class="layer-actions">
+              <button id="region-add" data-icon="add" data-i18n-title="newRegion"></button>
+              <button
+                id="region-auto"
+                data-icon="auto_awesome_mosaic"
+                data-i18n-title="autoRegions"
+              ></button>
+              <button id="region-map" data-icon="hub" data-i18n-title="mapLayers"></button>
+            </div>
+            <fieldset id="region-settings" disabled>
+              <input id="region-name" type="text" autocomplete="off" data-i18n-title="regionName" />
+              <div class="rect">
+                <label for="region-x">X</label>
+                <input id="region-x" type="text" autocomplete="off" />
+                <button id="region-link-x" data-icon="link" data-i18n-title="linkLayer"></button>
+                <label for="region-y">Y</label>
+                <input id="region-y" type="text" autocomplete="off" />
+                <button id="region-link-y" data-icon="link" data-i18n-title="linkLayer"></button>
+                <label for="region-w"><span data-i18n="width"></span></label>
+                <input id="region-w" type="text" autocomplete="off" />
+                <button id="region-link-w" data-icon="link" data-i18n-title="linkLayer"></button>
+                <label for="region-h"><span data-i18n="height"></span></label>
+                <input id="region-h" type="text" autocomplete="off" />
+                <button id="region-link-h" data-icon="link" data-i18n-title="linkLayer"></button>
+              </div>
+              <button id="region-link-all" data-icon="link">
+                <span data-i18n="linkAll"></span>
+              </button>
+              <button id="region-delete" data-icon="delete" data-i18n-title="removeRegion"></button>
+            </fieldset>
+            <div class="uv-actions">
+              <button id="uv-format" data-i18n-title="uvFormat"></button>
+              <button id="uv-export" data-icon="download" data-i18n-title="exportUv"></button>
+              <button id="uv-import" data-icon="upload_file" data-i18n-title="importUv"></button>
+            </div>
+            <input id="uv-file" type="file" accept=".json,.xml,.csv" hidden />
+            <div class="uv-files">
+              <div class="row">
+                <button id="check-all" data-icon="done_all" data-i18n-title="checkAll"></button>
+                <input id="file-name" type="text" autocomplete="off" data-i18n-title="fileName" />
+                <button
+                  id="file-group"
+                  data-icon="create_new_folder"
+                  data-i18n-title="groupFile"
+                ></button>
+                <button
+                  id="file-ungroup"
+                  data-icon="link_off"
+                  data-i18n-title="ungroupFile"
+                ></button>
+              </div>
+              <div class="row">
+                <button id="image-format" data-i18n-title="format"></button>
+                <button id="export-files" data-icon="folder_zip">
+                  <span data-i18n="exportFiles"></span>
+                </button>
+              </div>
+            </div>
+            <ol></ol>
+          </aside>
+          <div class="zoom">
+            <span data-icon="zoom_in"></span>
+            <output id="atlas-zoom"></output>
+            <button id="atlas-pan" data-icon="pan_tool" data-i18n-title="pan"></button>
+            <button
+              id="atlas-reset"
+              data-icon="center_focus_strong"
+              data-i18n-title="resetView"
+            ></button>
+            <button id="layers" data-icon="layers" data-i18n-title="layers"></button>
+            <button id="map" data-icon="map" data-i18n-title="map"></button>
+          </div>
+        </div>
+        <footer>
+          <button id="paint" data-icon="brush" data-i18n-title="paint"></button>
+          <button id="erase" data-icon="auto_fix_normal" data-i18n-title="erase"></button>
+          <button id="clone" data-icon="approval" data-i18n-title="clone"></button>
+          <button
+            id="clone-source"
+            data-icon="my_location"
+            data-i18n-title="cloneSource"
+            hidden
+          ></button>
+          <button id="cut-rect" data-icon="highlight_alt" data-i18n-title="cutRect"></button>
+          <button id="wand" data-icon="auto_awesome" data-i18n-title="wand"></button>
+          <label id="tolerance-field">
+            <span data-i18n="tolerance"></span>
+            <input id="tolerance" type="text" autocomplete="off" />
+          </label>
+          <button id="paint-color" class="swatch" data-i18n-title="paintColor"></button>
+          <label id="brush-field">
+            <span data-i18n="size"></span> <input id="brush" type="text" autocomplete="off" />
+          </label>
+          <fieldset id="output-panel" disabled>
+            <label
+              ><span data-i18n="outputW"></span>
+              <input id="output-width" type="text" autocomplete="off"
+            /></label>
+            <button id="lock-size" data-icon="lock_open" data-i18n-title="lockSize"></button>
+            <label
+              ><span data-i18n="height"></span>
+              <input id="output-height" type="text" autocomplete="off"
+            /></label>
+            <label
+              ><span data-i18n="angle"></span>
+              <input id="output-angle" type="text" autocomplete="off"
+            /></label>
+            <button id="rotate-left" data-icon="rotate_left" data-i18n-title="rotateLeft"></button>
+            <button
+              id="rotate-right"
+              data-icon="rotate_right"
+              data-i18n-title="rotateRight"
+            ></button>
+            <button id="anchor" data-icon="control_camera" data-i18n-title="anchor"></button>
+            <button id="distort" data-icon="transform" data-i18n-title="distort"></button>
+            <button id="flip-x" data-icon="flip" data-i18n-title="flipX"></button>
+            <button id="flip-y" data-icon="flip" class="turned" data-i18n-title="flipY"></button>
+            <button id="copy-output" data-icon="content_copy" data-i18n-title="copyImage"></button>
+            <button id="save-output" data-icon="save_alt" data-i18n-title="saveImage"></button>
+            <button id="rectify" data-icon="crop_free" data-i18n-title="rectify"></button>
+            <button
+              id="restore"
+              data-icon="settings_backup_restore"
+              data-i18n-title="restore"
+            ></button>
+          </fieldset>
+        </footer>
+      </section>
+    </main>
+    <div id="pad" hidden>
+      <label class="speed">
+        <span data-i18n="mouseSpeed"></span>
+        <input id="pad-speed" type="range" min="10" max="200" step="10" />
+        <output id="pad-speed-value"></output>
+      </label>
+      <div id="stick"><div id="knob"></div></div>
+      <button id="pad-click" data-i18n="click"></button>
+      <button id="pad-hold" data-i18n="hold"></button>
+      <button id="pad-menu" data-i18n="menu"></button>
+    </div>
+    <div id="cursor" hidden></div>
+    <div id="picker" class="popup" hidden>
+      <canvas class="sv" width="220" height="140"></canvas>
+      <canvas class="hue" width="220" height="18"></canvas>
+      <div class="code">
+        <input type="text" autocomplete="off" spellcheck="false" />
+        <button class="copy" data-icon="content_copy" data-i18n-title="copyColor"></button>
+      </div>
+      <div class="formats"></div>
+      <div class="swatches"></div>
+      <button class="eyedropper" data-icon="colorize" data-i18n-title="eyedropper"></button>
+    </div>
+    <div id="editor" hidden>
+      <div class="editor-head">
+        <input id="shader-name" type="text" autocomplete="off" data-i18n-title="shaderName" />
+        <button id="shader-close" data-icon="close" data-i18n-title="close"></button>
+      </div>
+      <div class="code-area">
+        <pre aria-hidden="true"><code id="shader-highlight"></code></pre>
+        <textarea
+          id="shader-code"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          wrap="off"
+        ></textarea>
+      </div>
+      <pre id="shader-status"></pre>
+      <div class="editor-actions">
+        <button id="shader-apply" data-icon="play_arrow"><span data-i18n="apply"></span></button>
+        <button id="shader-import" data-icon="upload_file" data-i18n-title="importShader"></button>
+        <button id="shader-export" data-icon="download" data-i18n-title="exportShader"></button>
+        <button id="shader-delete" data-icon="delete" data-i18n-title="deleteShader"></button>
+      </div>
+      <input id="shader-file" type="file" hidden />
+    </div>
+    <div id="anchor-grid" class="popup" hidden>
+      <div class="points"></div>
+      <button id="anchor-free" data-icon="control_camera">
+        <span data-i18n="anchorFree"></span>
+      </button>
+    </div>
+    <div id="preview" hidden>
+      <canvas></canvas>
+      <p></p>
+      <button data-icon="close" data-i18n-title="close"></button>
+    </div>
+    <ul id="menu" class="popup" hidden></ul>
+    <button id="cancel-pick" data-icon="colorize" hidden>
+      <span data-i18n="cancelPick"></span>
+    </button>
+    <output id="toast" hidden></output>
+    <script>
+      __SCRIPT__;
+    </script>
+  </body>
+</html>
