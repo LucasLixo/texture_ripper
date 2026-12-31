@@ -37,6 +37,8 @@ First release of the rewrite, built as a single offline HTML file.
 - UV region fields can each be linked to a layer.
 - Packing that resizes the atlas and keeps the layer sizes.
 - Layers can be renamed.
+- One to one UV mapping of every layer, merging with the layer below, and rectangle and
+  automatic cuts that make new layers.
 - Export of the atlas or a ZIP of textures as PNG, JPEG, WebP, TIFF or BMP.
 - Zoom indicator, camera tools, image focus and right button panning.
 - Mobile layout with tabs, pinch zoom and mouse mode with an analog stick.

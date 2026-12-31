@@ -5,6 +5,9 @@ import {
   MAX_TEXTURE,
   addBlankLayer,
   addContentLayer,
+  addRasterLayer,
+  mapLayers,
+  mergedLayer,
   addFilter,
   addRegion,
   adoptDocument,
@@ -28,7 +31,8 @@ import { pack, packTight } from './core/pack.js';
 import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
 import { readProject, writeProject } from './io/project.js';
-import { setStamp } from './io/stamps.js';
+import { addStamp, setStamp } from './io/stamps.js';
+import { mergeLayers } from './io/raster.js';
 import { SHAPE_TYPES } from './io/content.js';
 import { UV_FORMATS, clipRegion, fitRegion, readRegions } from './core/uv.js';
 import { FORMATS, encode } from './io/encode.js';
@@ -94,6 +98,10 @@ const ui = {
   paint: false,
   // Clone stamp: the source point on a layer and the offset used by its strokes.
   clone: false,
+  // Cut tools: a rectangle or the automatic selection make a new layer of what they take.
+  cutRect: false,
+  wand: false,
+  tolerance: 32,
   cloneSource: null,
   cloneOffset: null,
   cloneSetting: false,
@@ -230,6 +238,11 @@ app.refresh = () => {
   $('erase').classList.toggle('active', ui.erase);
   $('brush-field').hidden = !ui.erase && !ui.paint && !ui.clone;
   $('clone').classList.toggle('active', ui.clone);
+  $('cut-rect').classList.toggle('active', ui.cutRect);
+  $('wand').classList.toggle('active', ui.wand);
+  $('tolerance-field').hidden = !ui.wand;
+  show('tolerance', ui.tolerance);
+  $('layer-merge').disabled = !mergePair(doc);
   $('clone-source').hidden = !ui.clone;
   $('clone-source').classList.toggle('active', ui.cloneSetting);
   $('replace').disabled = !doc.images.length;
@@ -287,7 +300,8 @@ app.refresh = () => {
     ? layerLabel(doc, { ...only, output: { ...only.output, name: '' } })
     : '';
   const content = contents(doc)[0]?.content;
-  $('content-settings').hidden = !content;
+  // A stored picture has nothing to set.
+  $('content-settings').hidden = !content || content.type === 'image';
   if (content) {
     const isText = content.type === 'text';
     for (const id of ['content-text', 'content-font', 'content-bold', 'content-italic']) {
@@ -628,6 +642,45 @@ function removeSelected() {
 // Images, texts and shapes are arranged; paint layers stay where they are.
 const packable = ({ selection, output }) => Boolean(selection || output.content);
 
+// The selected layer and the visible one right below it, or null.
+function mergePair(doc) {
+  if (ui.outputIds.size !== 1) return null;
+  const stack = visibleLayers(doc);
+  const index = stack.findIndex((item) => ui.outputIds.has(item.output.id));
+  return index > 0 ? [stack[index - 1], stack[index]] : null;
+}
+
+async function mergeDown() {
+  const pair = mergePair(store.doc);
+  if (!pair) return;
+  const [lower, upper] = pair;
+  await app.textures.prepare(pair, store.doc);
+  const { canvas, box } = mergeLayers(store.doc, app.textures, lower, upper);
+  const name = lower.output.name || layerLabel(store.doc, lower);
+  const stamp = addStamp(canvas);
+  store.change((doc) => {
+    const merged = mergedLayer(doc, lower.output.id, upper.output.id, box, stamp, name);
+    ui.outputIds = new Set([merged.id]);
+  });
+  ui.selectionId = null;
+  app.refresh();
+}
+
+// Makes a layer of what a cut tool took, and leaves the tool.
+app.cut = guard(async (take) => {
+  await app.textures.prepare(visibleLayers(store.doc), store.doc);
+  const result = take(store.doc);
+  if (!result) return app.notify(t('nothingToCut'));
+  const stamp = addStamp(result.canvas);
+  ui.cutRect = false;
+  ui.wand = false;
+  store.change((doc) => {
+    ui.outputIds = new Set([addRasterLayer(doc, result.box, stamp).id]);
+  });
+  ui.selectionId = null;
+  app.refresh();
+});
+
 // Keeps every layer at its size and changes the atlas to fit them.
 function packResize() {
   const items = allOutputs(store.doc).filter(packable);
@@ -675,6 +728,8 @@ function openPanel(name) {
     ui.erase = false;
     ui.paint = false;
     ui.clone = false;
+    ui.cutRect = false;
+    ui.wand = false;
     ui.pan.atlas = false;
     ui.outputIds = new Set();
   }
@@ -740,7 +795,7 @@ function showTab(name) {
 }
 
 // The atlas tools exclude each other.
-const TOOLS = ['distort', 'erase', 'paint', 'clone'];
+const TOOLS = ['distort', 'erase', 'paint', 'clone', 'cutRect', 'wand'];
 const toggle = (key) => () => {
   ui[key] = !ui[key];
   ui.picking = null;
@@ -902,6 +957,22 @@ const actions = {
           addRegion(doc, box, output.name || image.name.replace(/\.[^.]*$/, ''));
       }
     }),
+  'region-map': () => {
+    const items = layers(store.doc).filter(
+      // An empty paint layer has nothing to map.
+      ({ selection, output }) =>
+        !output.hidden && (selection || output.content || output.strokes?.length),
+    );
+    if (!items.length) return app.notify(t('addFirst'));
+    store.change((doc) => {
+      mapLayers(doc, items, (item) => {
+        const image = doc.images.find((i) => i.id === item.selection?.imageId);
+        return image
+          ? item.output.name || image.name.replace(/\.[^.]*$/, '')
+          : layerLabel(doc, item);
+      });
+    });
+  },
   'region-add': () => {
     store.change((doc) => {
       const { width, height } = doc.atlas;
@@ -971,6 +1042,9 @@ const actions = {
     const italic = !contents(store.doc)[0].content.italic;
     store.change((doc) => setContent(doc, { italic }));
   },
+  'layer-merge': () => guard(mergeDown)(),
+  'cut-rect': toggle('cutRect'),
+  wand: toggle('wand'),
   'layer-delete': () => {
     store.change((doc) => removeLayers(doc, ui.outputIds));
     ui.outputIds = new Set();
@@ -1015,6 +1089,7 @@ for (const [id, action] of Object.entries(actions)) {
 const onNumber = (id, apply) => bindNumber($(id), app, apply, id);
 
 onNumber('quality', (_, value) => (ui.quality = clamp(Math.round(value), 1, 100)));
+onNumber('tolerance', (_, value) => (ui.tolerance = clamp(Math.round(value), 0, 100)));
 onNumber('brush', (_, value) => (ui.brush = clamp(Math.round(value), 1, 1024)));
 const setOpacity = (value) =>
   eachOutput((output) => (output.opacity = clamp(Math.round(value), 0, 100) / 100), 'opacity');
@@ -1145,6 +1220,7 @@ const shortcuts = {
   KeyE: 'erase',
   KeyB: 'paint',
   KeyC: 'clone',
+  KeyW: 'wand',
   KeyL: 'layers',
   KeyU: 'map',
   KeyV: 'preview-open',

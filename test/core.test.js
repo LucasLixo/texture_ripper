@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { floodSelect } from '../src/core/wand.js';
 import { test } from 'node:test';
 import { COLOR_FORMATS, formatColor, hexToHsv, hsvToHex, parseColor } from '../src/core/color.js';
 import { createStroke } from '../src/core/eraser.js';
@@ -306,4 +307,22 @@ test('empty layers follow the atlas size and keep the painting in place', () => 
   assert.deepEqual(layer.quad, rectQuad(0, 0, 2048, 1024));
   assert.deepEqual(layer.strokes[0].points, [{ u: 0.25, v: 0.5 }]);
   assert.deepEqual([layer.strokes[0].ru, layer.strokes[0].rv], [0.25, 0.5]);
+});
+
+test('automatic selection takes the connected pixels alike, never transparent ones', () => {
+  const red = [255, 0, 0, 255];
+  const blue = [0, 0, 255, 255];
+  const none = [0, 0, 0, 0];
+  const row = [red, red, blue, none, red];
+  const image = { data: new Uint8ClampedArray(row.flat()), width: 5, height: 1 };
+  assert.deepEqual(floodSelect(image, 0, 0, 10), {
+    x: 0,
+    y: 0,
+    w: 2,
+    h: 1,
+    mask: new Uint8Array([1, 1]),
+  });
+  assert.equal(floodSelect(image, 0, 0, 100).w, 3);
+  assert.equal(floodSelect(image, 3, 0, 100), null);
+  assert.equal(floodSelect(image, 9, 0, 100), null);
 });

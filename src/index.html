@@ -154,6 +154,7 @@
                 data-i18n-title="duplicate"
               ></button>
               <button id="layer-delete" data-icon="delete" data-i18n-title="deleteLayer"></button>
+              <button id="layer-merge" data-icon="merge" data-i18n-title="mergeDown"></button>
             </div>
             <input
               id="layer-name"
@@ -225,6 +226,7 @@
                 data-icon="auto_awesome_mosaic"
                 data-i18n-title="autoRegions"
               ></button>
+              <button id="region-map" data-icon="hub" data-i18n-title="mapLayers"></button>
             </div>
             <fieldset id="region-settings" disabled>
               <input id="region-name" type="text" autocomplete="off" data-i18n-title="regionName" />
@@ -278,6 +280,12 @@
             data-i18n-title="cloneSource"
             hidden
           ></button>
+          <button id="cut-rect" data-icon="highlight_alt" data-i18n-title="cutRect"></button>
+          <button id="wand" data-icon="auto_awesome" data-i18n-title="wand"></button>
+          <label id="tolerance-field">
+            <span data-i18n="tolerance"></span>
+            <input id="tolerance" type="text" autocomplete="off" />
+          </label>
           <button id="paint-color" class="swatch" data-i18n-title="paintColor"></button>
           <label id="brush-field">
             <span data-i18n="size"></span> <input id="brush" type="text" autocomplete="off" />

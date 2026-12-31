@@ -34,6 +34,7 @@ import { drawLayer, renderAtlas } from '../io/render.js';
 import { t } from './i18n.js';
 import { createRegionsTool } from './regions_tool.js';
 import { createRulers } from './rulers.js';
+import { cutRectangle, cutSimilar } from '../io/raster.js';
 import { addGuide } from '../core/model.js';
 import { createViewport, drawHandle, hitRadius, tracePolygon } from './viewport.js';
 
@@ -444,6 +445,25 @@ export function createAtlasView(canvas, app) {
     };
   }
 
+  // Drag of the rectangle cut tool.
+  function cutDrag(start) {
+    return {
+      move(world) {
+        marquee = bounds([start, world]);
+        view.invalidate();
+      },
+      up() {
+        const area = marquee;
+        marquee = null;
+        if (area) app.cut((doc) => cutRectangle(doc, textures, area));
+        view.invalidate();
+      },
+      cancel() {
+        marquee = null;
+      },
+    };
+  }
+
   function marqueeDrag(start) {
     return {
       move(world) {
@@ -552,6 +572,10 @@ export function createAtlasView(canvas, app) {
       app.refresh();
       return {};
     }
+    if (ui.cutRect) return cutDrag(world);
+    if (ui.wand) {
+      return { up: () => app.cut((doc) => cutSimilar(doc, textures, world, ui.tolerance)) };
+    }
     if (brushing()) {
       hover = world;
       if (selected().some(({ output }) => output.hidden)) {
@@ -608,7 +632,9 @@ export function createAtlasView(canvas, app) {
 
   function menu(world, event) {
     // A long press while painting or picking is not a request for the menu.
-    if (event.pointerType === 'touch' && (brushing() || ui.picking)) return;
+    if (event.pointerType === 'touch' && (brushing() || ui.cutRect || ui.wand || ui.picking)) {
+      return;
+    }
     if (ui.panel === 'map') return;
     const hit = outputAt(world);
     if (!hit) return;

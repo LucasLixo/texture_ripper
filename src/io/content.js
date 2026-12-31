@@ -1,5 +1,7 @@
 // Draws the text or shape of a content layer, filling its whole canvas.
 
+import { getStamp } from './stamps.js';
+
 const FONTS = { sans: 'sans-serif', serif: 'serif', mono: 'monospace' };
 const LINE_HEIGHT = 1.2;
 
@@ -49,6 +51,12 @@ export const SHAPE_TYPES = Object.keys(SHAPES);
 export function drawContent(canvas, content) {
   const context = canvas.getContext('2d');
   const { width, height } = canvas;
+  // A cutout or a merged layer: its stored picture.
+  if (content.type === 'image') {
+    const picture = getStamp(content.stamp);
+    if (picture) context.drawImage(picture, 0, 0, width, height);
+    return;
+  }
   context.fillStyle = content.color;
   context.strokeStyle = content.color;
   context.lineJoin = 'round';

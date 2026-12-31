@@ -1627,6 +1627,94 @@ await page.click('#pack-resize');
 assert.equal(await page.inputValue('#atlas-width'), '70');
 assert.equal(await page.inputValue('#atlas-height'), '40');
 
+// One to one mapping, rectangle and automatic cuts, and merging down with effects.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('quadrants.png')]);
+await page.waitForTimeout(500);
+await page.click('#rectangle');
+await fill('#atlas-width', 128);
+await fill('#atlas-height', 64);
+await fill('#texture-width', 64);
+await fill('#texture-height', 64);
+await page.click('#atlas-reset');
+const at12 = async (x, y) => {
+  const box = await page.locator('#atlas').boundingBox();
+  const zoom = Math.min(box.width / 128, box.height / 64) * 0.92;
+  return [box.x + box.width / 2 + (x - 64) * zoom, box.y + box.height / 2 + (y - 32) * zoom];
+};
+await page.click('#map');
+await page.click('#map');
+await page.mouse.click(...(await at12(10, 10)));
+await fill('#output-width', 64);
+await fill('#output-height', 64);
+const probe12 = async () =>
+  (
+    await inspect(await save('#export-atlas'), [
+      [16, 16],
+      [80, 16],
+      [112, 16],
+      [80, 48],
+    ])
+  ).pixels;
+// Automatic selection of the red quadrant, then a rectangle cut moved to the free half.
+await page.click('#wand');
+await fill('#tolerance', 10);
+await page.mouse.click(...(await at12(16, 16)));
+assert.deepEqual(
+  [await page.inputValue('#output-width'), await page.inputValue('#output-height')],
+  ['32', '32'],
+);
+assert.equal(await page.locator('#wand.active').count(), 0, 'the tool is left after a cut');
+await page.click('#undo');
+await page.click('#cut-rect');
+await page.mouse.move(...(await at12(0, 0)));
+await page.mouse.down();
+await page.mouse.move(...(await at12(64, 32)), { steps: 4 });
+await page.mouse.up();
+assert.deepEqual(
+  [await page.inputValue('#output-width'), await page.inputValue('#output-height')],
+  ['64', '32'],
+);
+await page.mouse.move(...(await at12(32, 16)));
+await page.mouse.down();
+await page.mouse.move(...(await at12(96, 16)), { steps: 6 });
+await page.mouse.up();
+const seen = await probe12();
+isColor(seen[1], colors[0]);
+isColor(seen[2], colors[1]);
+assert.equal(seen[3][3], 0);
+
+// Every layer gets one linked region; asking again adds none.
+await page.click('#map');
+await page.click('#region-map');
+assert.equal(await page.locator('#map-panel li').count(), 2);
+await page.click('#region-map');
+assert.equal(await page.locator('#map-panel li').count(), 2);
+await page.locator('#map-panel li button').last().click();
+assert.equal(await page.inputValue('#region-h'), '32');
+assert.equal(await page.isDisabled('#region-x'), true);
+await page.click('#map');
+
+// Merging bakes the filter of the upper layer and keeps the picture.
+await page.click('#layers');
+await page.locator('#layers-panel li .name').first().click();
+await page.click('#add-filter');
+await page.click('#menu button >> text="Invert"');
+const beforeMerge = await probe12();
+await page.click('#layer-merge');
+assert.equal(await page.locator('#layers-panel ol li').count(), 1);
+assert.equal(await page.locator('#filters li').count(), 0);
+const afterMerge = await probe12();
+afterMerge.forEach((pixel, i) => isColor(pixel, beforeMerge[i]));
+assert.equal(await page.isDisabled('#layer-merge'), true);
+await page.screenshot({ path: 'dist/screenshot_merge.png' });
+assert.ok((await save('#export-textures')).includes('layer-1.png'), 'merged layers are exported');
+await page.click('#undo');
+assert.equal(await page.locator('#layers-panel ol li').count(), 2);
+await page.click('#redo');
+(await probe12()).forEach((pixel, i) => isColor(pixel, beforeMerge[i]));
+await page.click('#layers');
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

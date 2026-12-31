@@ -106,6 +106,12 @@ button (or Shift) makes guides move ten times slower.
 The shape button of the layers panel adds a text or a shape layer. Change its color, outline,
 font and text in the same panel; move, resize, rotate and filter it like any layer.
 
+The layers panel can merge a layer with the one below it; filters, painting, opacity and blend
+modes are baked into the result. Two tools make a new layer out of what the atlas shows: drag a
+rectangle, or click with the automatic selection (W), which takes the connected pixels within the
+tolerance (100 takes the whole object). In the UV map, one button creates a linked region for every
+layer.
+
 ### 4. Filters and custom shaders
 
 In the layers panel, **Filter** adds a filter to the selected layer: brightness, contrast,

@@ -2,7 +2,6 @@
 import { CUSTOM_MODES, blendPixels } from '../core/blend.js';
 import { applyMatrix, bounds, clamp, homography } from '../core/geometry.js';
 import { visibleLayers } from '../core/layers.js';
-import { allOutputs } from '../core/model.js';
 import { isParallelogram, translate } from '../core/quad.js';
 import { warpToQuad } from '../core/warp.js';
 import { canvasFromPixels, createCanvas } from './decode.js';
@@ -126,20 +125,25 @@ export function download(blob, name) {
 // `options` is { format, quality, background }.
 export async function downloadOutputs(doc, textures, options) {
   const { extension } = FORMATS[options.format];
-  await textures.prepare(
-    allOutputs(doc).filter((item) => item.selection),
-    doc,
-  );
+  // Every texture of a selection, then the cutouts and merged layers.
+  const items = [
+    ...doc.selections.flatMap((selection, index) =>
+      selection.outputs.map((output, copy) => ({
+        selection,
+        output,
+        name: `texture-${index + 1}-${copy + 1}`,
+      })),
+    ),
+    ...doc.blank
+      .filter((output) => output.content?.type === 'image')
+      .map((output, index) => ({ selection: null, output, name: `layer-${index + 1}` })),
+  ];
+  await textures.prepare(items, doc);
   const files = [];
-  for (const [index, selection] of doc.selections.entries()) {
-    for (const [copy, output] of selection.outputs.entries()) {
-      const canvas = renderOutput({ selection, output }, textures, doc);
-      const blob = await encode(canvas, options.format, options);
-      files.push({
-        name: `texture-${index + 1}-${copy + 1}.${extension}`,
-        bytes: new Uint8Array(await blob.arrayBuffer()),
-      });
-    }
+  for (const { selection, output, name } of items) {
+    const canvas = renderOutput({ selection, output }, textures, doc);
+    const blob = await encode(canvas, options.format, options);
+    files.push({ name: `${name}.${extension}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
   }
   download(new Blob(zip(files), { type: 'application/zip' }), 'textures.zip');
 }

@@ -76,9 +76,17 @@ import aspect_ratio from '@material-design-icons/svg/filled/aspect_ratio.svg';
 import link from '@material-design-icons/svg/filled/link.svg';
 import link_off from '@material-design-icons/svg/filled/link_off.svg';
 import folder_open from '@material-design-icons/svg/filled/folder_open.svg';
+import highlight_alt from '@material-design-icons/svg/filled/highlight_alt.svg';
+import auto_awesome from '@material-design-icons/svg/filled/auto_awesome.svg';
+import hub from '@material-design-icons/svg/filled/hub.svg';
+import merge from '@material-design-icons/svg/filled/merge.svg';
 
 export const icons = {
   add_photo_alternate,
+  merge,
+  hub,
+  auto_awesome,
+  highlight_alt,
   folder_open,
   link_off,
   link,

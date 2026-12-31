@@ -121,6 +121,47 @@ export function addContentLayer(doc, content) {
   return layer;
 }
 
+// A layer showing a stored picture at `box` of the atlas.
+export function addRasterLayer(doc, box, stamp) {
+  const layer = addBlankLayer(doc);
+  layer.quad = rectQuad(box.x, box.y, box.w, box.h);
+  layer.size = { w: Math.min(box.w, MAX_TEXTURE), h: Math.min(box.h, MAX_TEXTURE) };
+  layer.content = { type: 'image', stamp, color: '#000000', outline: 0 };
+  return layer;
+}
+
+// Replaces two layers by their merged picture, which takes the place, name and blend mode of
+// the lower one. Regions linked to either now follow the result.
+export function mergedLayer(doc, lowerId, upperId, box, stamp, name) {
+  const { output: lower } = findOutput(doc, lowerId);
+  const { z, blend } = lower;
+  const merged = addRasterLayer(doc, box, stamp);
+  Object.assign(merged, { z, blend, name });
+  removeLayers(doc, new Set([lowerId, upperId]));
+  for (const region of doc.regions) {
+    for (const [field, id] of Object.entries(region.links ?? {})) {
+      if (id === lowerId || id === upperId) region.links[field] = merged.id;
+    }
+  }
+  return merged;
+}
+
+// One region per layer, linked to it on every field. Layers already mapped are skipped.
+export function mapLayers(doc, items, nameOf) {
+  const added = [];
+  for (const item of items) {
+    const { id, quad } = item.output;
+    const mapped = doc.regions.some((region) =>
+      ['x', 'y', 'w', 'h'].every((field) => region.links?.[field] === id),
+    );
+    if (mapped) continue;
+    const region = addRegion(doc, bounds(quad), nameOf(item));
+    region.links = { x: id, y: id, w: id, h: id };
+    added.push(region);
+  }
+  return added;
+}
+
 // Copies layers on top, painting included. A copy of an output counts as one more output of
 // its selection, so the output count always matches the layers. Returns the new ids.
 export function duplicateLayers(doc, ids) {

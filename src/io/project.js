@@ -17,8 +17,11 @@ export async function writeProject(doc, settings, originalOf) {
     files.push({ name: file, bytes: new Uint8Array(await originalOf(image.id).arrayBuffer()) });
     images.push({ ...image, file });
   }
+  // Pictures of clone strokes, cutouts and merged layers.
   const used = allOutputs(doc).flatMap(({ output }) =>
-    (output.strokes ?? []).map((stroke) => stroke.clone?.stamp).filter(Boolean),
+    [output.content?.stamp, ...(output.strokes ?? []).map((stroke) => stroke.clone?.stamp)].filter(
+      Boolean,
+    ),
   );
   const stamps = [];
   for (const id of new Set(used)) {
