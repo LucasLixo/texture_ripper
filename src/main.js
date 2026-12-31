@@ -858,7 +858,8 @@ const actions = {
     download(blob, `atlas.${FORMATS[ui.format].extension}`);
   },
   'export-textures': async () => {
-    if (!allOutputs(store.doc).some((item) => item.selection)) return app.notify(t('noOutputs'));
+    const exportable = ({ selection, output }) => selection || output.content?.type === 'image';
+    if (!allOutputs(store.doc).some(exportable)) return app.notify(t('noOutputs'));
     await downloadOutputs(store.doc, app.textures, exportOptions());
   },
   'atlas-reset': () => atlasView.fit(),
