@@ -5,12 +5,22 @@ import { createCanvas } from './decode.js';
 // else (undo, another texture) rebuilds the canvas from all strokes.
 const cache = new Map();
 
-function paint(context, { color, ru, rv, points }, from) {
+function paint(context, { color, clone, ru, rv, points }, from, snapshot) {
   const { width, height } = context.canvas;
   // In this scaled space the brush is a circle of radius 1.
   context.save();
-  context.globalCompositeOperation = color ? 'source-over' : 'destination-out';
-  if (color) {
+  context.globalCompositeOperation = color || clone ? 'source-over' : 'destination-out';
+  if (clone) {
+    // The layer as it was before this stroke, shifted by the clone offset.
+    const pattern = context.createPattern(snapshot, 'no-repeat');
+    pattern.setTransform(
+      new DOMMatrix()
+        .scale(1 / (ru * width), 1 / (rv * height))
+        .translate(-clone.du * width, -clone.dv * height),
+    );
+    context.fillStyle = pattern;
+    context.strokeStyle = pattern;
+  } else if (color) {
     context.fillStyle = color;
     context.strokeStyle = color;
   }
@@ -46,7 +56,9 @@ function build(texture) {
   context.lineCap = 'round';
   context.lineJoin = 'round';
   context.lineWidth = 2;
-  return { base: texture, canvas, context, painted: [], strokes: null, result: null };
+  // Snapshots taken at the start of each clone stroke, by stroke index.
+  const snapshots = [];
+  return { base: texture, canvas, context, snapshots, painted: [], strokes: null, result: null };
 }
 
 export function paintedTexture(texture, output) {
@@ -62,7 +74,13 @@ export function paintedTexture(texture, output) {
   const { context, painted } = entry;
   strokes.forEach((stroke, i) => {
     const done = painted[i];
-    if (done?.stroke !== stroke) paint(context, stroke, done?.count ?? 0);
+    if (done?.stroke === stroke) return;
+    if (!done && stroke.clone) {
+      const copy = createCanvas(entry.canvas.width, entry.canvas.height);
+      copy.getContext('2d').drawImage(entry.canvas, 0, 0);
+      entry.snapshots[i] = copy;
+    }
+    paint(context, stroke, done?.count ?? 0, entry.snapshots[i]);
   });
   entry.painted = strokes.map((stroke) => ({
     stroke,

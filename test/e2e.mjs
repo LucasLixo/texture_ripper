@@ -1261,6 +1261,201 @@ assert.equal(await page.textContent('#pad-speed-value'), '100%');
 await page.screenshot({ path: 'dist/screenshot_pad.png' });
 await page.click('#mouse');
 
+// Clone stamp, guides with precision, image replacement and the project archive.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('quadrants.heic')]);
+await page.waitForTimeout(500);
+await page.click('#rectangle');
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await fill('#texture-width', 64);
+await fill('#texture-height', 64);
+await page.click('#atlas-reset');
+const at8 = async (x, y) => {
+  const box = await page.locator('#atlas').boundingBox();
+  const zoom = (Math.min(box.width, box.height) / 64) * 0.92;
+  return [box.x + box.width / 2 + (x - 32) * zoom, box.y + box.height / 2 + (y - 32) * zoom];
+};
+const tap = async (x, y) => page.mouse.click(...(await at8(x, y)));
+await page.click('#map');
+await page.click('#map');
+await tap(32, 32);
+await fill('#output-width', 64);
+await fill('#output-height', 64);
+const sample = async () =>
+  (
+    await inspect(await save('#export-atlas'), [
+      [48, 16],
+      [52, 16],
+      [16, 16],
+    ])
+  ).pixels;
+isColor((await sample())[0], colors[1]);
+await page.click('#clone');
+await fill('#brush', 16);
+await tap(16, 16); // source
+await page.mouse.move(...(await at8(48, 16)));
+await page.mouse.down();
+await page.mouse.move(...(await at8(52, 16)), { steps: 3 });
+await page.mouse.up();
+let stamped = await sample();
+isColor(stamped[0], colors[0]);
+isColor(stamped[1], colors[0]);
+await page.screenshot({ path: 'dist/screenshot_clone.png' });
+await page.click('#undo');
+isColor((await sample())[0], colors[1]);
+await page.click('#redo');
+stamped = await sample();
+isColor(stamped[0], colors[0]);
+isColor(stamped[1], colors[0]);
+await page.click('#clone');
+
+// Guides: one undo step each, slower in precision mode, and layers snap to them.
+await page.click('#rulers');
+const guidePixels = () =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('#atlas');
+    const { data } = canvas.getContext('2d').getImageData(0, canvas.height - 3, canvas.width, 1);
+    const found = [];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 0 && data[i + 1] === 229) found.push(i / 4);
+    }
+    return found;
+  });
+const dragFromLeft = async (x) => {
+  const box = await page.locator('#atlas').boundingBox();
+  await page.mouse.move(box.x + 5, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(...(await at8(x, 32)), { steps: 3 });
+  await page.mouse.up();
+};
+await dragFromLeft(20);
+assert.equal((await guidePixels()).length, 1);
+await page.click('#undo');
+assert.equal((await guidePixels()).length, 0, 'one undo removes the guide, no ghost left');
+await page.click('#redo');
+const [placed] = await guidePixels();
+await page.click('#ruler-precision');
+await page.mouse.move(...(await at8(20, 32)));
+await page.mouse.down();
+await page.mouse.move(...(await at8(50, 32)), { steps: 5 });
+await page.mouse.up();
+const [nudged] = await guidePixels();
+const oneUnit = (await at8(1, 0))[0] - (await at8(0, 0))[0];
+assert.ok(Math.abs((nudged - placed) / oneUnit - 3) < 0.6, `moved ${(nudged - placed) / oneUnit}`);
+await page.click('#undo');
+await page.click('#ruler-precision');
+await tap(8, 40);
+await fill('#output-width', 16);
+await fill('#output-height', 16);
+await tap(4, 4);
+await page.mouse.move(...(await at8(8, 8)));
+await page.mouse.down();
+await page.mouse.move(...(await at8(29, 40)), { steps: 5 });
+await page.mouse.up();
+await page.click('#map');
+await page.click('#region-auto');
+await page.locator('#map-panel li button').first().click();
+const snappedX = Number(await page.inputValue('#region-x'));
+assert.ok([4, 12, 20].includes(snappedX), `snapped to the guide at 20: ${snappedX}`);
+await page.click('#undo');
+await page.click('#map');
+await page.click('#undo'); // move
+await page.click('#undo'); // height
+await page.click('#undo'); // width
+await page.click('#rulers');
+stamped = await sample();
+isColor(stamped[0], colors[0]);
+
+// The project archive restores images (HEIC included), layers, strokes, filters and regions.
+await page.click('#layers');
+await page.locator('#layers-panel li .name').first().click();
+await page.click('#add-filter');
+await page.click('#menu button >> text="Invert"');
+await page.click('#layers');
+await page.click('#map');
+await page.click('#region-add');
+await page.click('#map');
+const before8 = await save('#export-atlas');
+await page.click('#project');
+await page.click('#menu button >> text="Export project (ZIP)"').then(() => {});
+const projectArchive = await page.waitForEvent('download').then(async (download) => {
+  const chunks = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  return Buffer.concat(chunks);
+});
+assert.ok(projectArchive.includes('project.json') && projectArchive.includes('images/1.heic'));
+await page.reload();
+await page.setInputFiles('#files', [await fixture('red.png')]);
+await page.waitForTimeout(300);
+await page.setInputFiles('#project-file', {
+  name: 'project.zip',
+  mimeType: 'application/zip',
+  buffer: projectArchive,
+});
+await page.waitForTimeout(800);
+assert.deepEqual(await save('#export-atlas'), before8);
+await page.click('#map');
+assert.equal(await page.locator('#map-panel li').count(), 1);
+await page.click('#map');
+await page.click('#undo'); // back to the project that was open before
+assert.notDeepEqual(await save('#export-atlas'), before8);
+await page.click('#redo');
+
+// Replacing the input picture keeps selections, painting and filters.
+await page.click('#atlas-reset');
+await tap(32, 32);
+const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.click('#replace')]);
+await picker.setFiles(await fixture('blue.png'));
+await page.waitForTimeout(500);
+const swapped = await sample();
+isColor(swapped[2], [255, 255, 0, 255]); // blue, inverted by the filter
+await page.click('#undo');
+assert.deepEqual(await save('#export-atlas'), before8);
+
+// The rectangle button uses the visible part of the image; outputs take the shape of their
+// selection; a whole side can be dragged.
+await page.reload();
+await page.setInputFiles('#files', [await fixture('quadrants.png')]);
+await page.waitForTimeout(500);
+const paneA = await page.locator('#source').boundingBox();
+await page.mouse.move(paneA.x + paneA.width * 0.25, paneA.y + paneA.height * 0.25);
+await page.mouse.wheel(0, -900);
+await page.click('#rectangle');
+assert.ok(Number(await page.inputValue('#texture-width')) < 30, 'sized to the zoomed view');
+await page.click('#atlas-reset');
+await fill('#texture-width', 40);
+await fill('#texture-height', 10);
+const boxOf9 = async () => {
+  await page.click('#map');
+  await page.click('#region-auto');
+  await page.locator('#map-panel li button').last().click();
+  const values = [];
+  for (const key of ['w', 'h']) values.push(Number(await page.inputValue(`#region-${key}`)));
+  await page.click('#undo');
+  await page.click('#map');
+  return values;
+};
+assert.deepEqual(await boxOf9(), [40, 10]);
+await fill('#atlas-width', 64);
+await fill('#atlas-height', 64);
+await page.click('#atlas-reset');
+const at9 = async (x, y) => {
+  const box = await page.locator('#atlas').boundingBox();
+  const zoom = (Math.min(box.width, box.height) / 64) * 0.92;
+  return [box.x + box.width / 2 + (x - 32) * zoom, box.y + box.height / 2 + (y - 32) * zoom];
+};
+await page.mouse.click(...(await at9(20, 5)));
+await page.click('#distort');
+await page.mouse.move(...(await at9(20, 10))); // middle of the bottom side
+await page.mouse.down();
+await page.mouse.move(...(await at9(20.5, 30)), { steps: 4 });
+await page.mouse.up();
+assert.equal(await page.inputValue('#output-width'), '40');
+assert.equal(await page.inputValue('#output-height'), '30');
+await page.screenshot({ path: 'dist/screenshot_sides.png' });
+await page.click('#distort');
+
 // A focused field shows the limited value while it is stepped.
 await page.focus('#padding');
 await page.hover('#padding');

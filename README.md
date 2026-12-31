@@ -73,6 +73,10 @@ Set how many **Outputs** each selection produces, and its texture size.
 Move, resize, rotate, flip or distort each output. Corners resize (hold Shift for free resize);
 the Distort button or Ctrl+drag moves a single corner. Auto pack arranges the outputs.
 
+Outputs keep the proportions of their selection until you stretch them. In distort mode, the
+square handles move a whole side. The rectangle button adds a selection in the part of the image
+on screen.
+
 Drag the divider between input and output to give one side more room; double click it or use its
 button to center it again. In mouse mode the **Speed** slider slows the cursor down.
 
@@ -93,6 +97,10 @@ the atlas full screen, cut as it will be exported.
 - The brush and the eraser change the selected layer, or the top one under the pointer. "Clear
   painting and erasing" removes both.
 - The color picker shows HEX, HEX8, RGB, RGBA, HSL or HSLA with a copy button.
+
+The stamp button (C) copies pixels inside a layer: tap the point to copy from, then paint
+elsewhere; use Alt+click or the target button to pick a new source. With rulers on, the precision
+button (or Shift) makes guides move ten times slower.
 
 ### 4. Filters and custom shaders
 
@@ -172,6 +180,10 @@ mise run e2e-setup # once: download the headless browser
 mise run e2e       # test the built file, offline
 mise run banner    # render docs/banner.png (needs the headless browser)
 ```
+
+The project button exports everything (input images, selections, layers, painting, filters,
+shaders, regions, guides and settings) to one ZIP, and imports it back. The replace button swaps
+an input picture for a newer version and keeps its selections.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.
 

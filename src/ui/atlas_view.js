@@ -2,6 +2,7 @@
 import { createStroke, toTexture } from '../core/eraser.js';
 import { isPlain, layers, visibleLayers } from '../core/layers.js';
 import {
+  add,
   applyMatrix,
   bounds,
   dist,
@@ -107,7 +108,23 @@ export function createAtlasView(canvas, app) {
   // Pointer position, to outline the eraser brush.
   let hover = null;
 
-  const brushing = () => ui.erase || ui.paint;
+  const brushing = () => ui.erase || ui.paint || ui.clone;
+
+  // Atlas position of a texture point of an output.
+  const onAtlas = (quad, u, v) => applyMatrix(homography(quad), u, v);
+
+  // Marks where the stamp is copying from.
+  function drawCloneSource(context, viewport) {
+    const { cloneSource: from, cloneOffset: offset } = ui;
+    const item = from && findOutput(store.doc, from.outputId);
+    if (!item) return;
+    let at = from;
+    if (offset && hover) {
+      const { u, v } = toTexture(item.output.quad, hover);
+      at = { u: u + offset.du, v: v + offset.dv };
+    }
+    drawAnchor(context, viewport.toScreen(onAtlas(item.output.quad, at.u, at.v)));
+  }
   const selected = () => layers(store.doc).filter((item) => ui.outputIds.has(item.output.id));
 
   // Handle positions: the quad itself for one output, the bounding box for several.
@@ -238,6 +255,7 @@ export function createAtlasView(canvas, app) {
       rulers.draw(context, viewport);
       return;
     }
+    if (ui.clone) drawCloneSource(context, viewport);
     if (brushing() && hover) {
       const p = viewport.toScreen(hover);
       context.beginPath();
@@ -265,6 +283,9 @@ export function createAtlasView(canvas, app) {
       tracePolygon(context, points);
       context.stroke();
       points.forEach((p) => drawHandle(context, p, ui.distort ? '#ff8844' : '#3bbdff'));
+      if (ui.distort && items.length === 1) {
+        midpoints(points).forEach((p) => drawHandle(context, p, '#ff8844', true));
+      }
       drawHandle(context, rotateHandle(frame), '#14fca9');
       drawAnchor(context, viewport.toScreen(anchorOf(frame)));
     }
@@ -381,6 +402,26 @@ export function createAtlasView(canvas, app) {
     });
   }
 
+  const midpoints = (quad) => quad.map((p, i) => lerp(p, quad[(i + 1) % 4], 0.5));
+
+  // Moves a whole side: its two corners go together. A small movement along the side is
+  // dropped, so that stretching it straight is easy.
+  function sideDrag(side, start) {
+    return edit((quad, world) => {
+      const [i, j] = [side, (side + 1) % 4];
+      const edge = sub(quad[j], quad[i]);
+      const length = Math.hypot(edge.x, edge.y) || 1;
+      const unit = { x: edge.x / length, y: edge.y / length };
+      let move = sub(world, start);
+      const along = move.x * unit.x + move.y * unit.y;
+      if (Math.abs(along) * view.scale < 10) {
+        move = { x: move.x - unit.x * along, y: move.y - unit.y * along };
+      }
+      const next = quad.map((p, k) => (k === i || k === j ? add(p, move) : p));
+      return isConvex(next) ? next : null;
+    });
+  }
+
   // Free anchor: the next press places the pivot, which can be dragged until release.
   function anchorDrag(world) {
     ui.anchor = { free: world };
@@ -429,7 +470,8 @@ export function createAtlasView(canvas, app) {
   function strokeDrag(id, world) {
     const before = store.snapshot();
     const start = findOutput(store.doc, id).output;
-    const stroke = createStroke(start.quad, world, ui.brush, ui.paint ? ui.color : null);
+    const color = ui.paint ? ui.color : null;
+    const stroke = createStroke(start.quad, world, ui.brush, color, ui.clone && ui.cloneOffset);
     const previous = start.strokes ?? [];
     const apply = () => {
       findOutput(store.doc, id).output.strokes = [...previous, { ...stroke }];
@@ -481,6 +523,25 @@ export function createAtlasView(canvas, app) {
     return found.find((item) => ui.outputIds.has(item.output.id)) ?? found[0];
   };
 
+  // Sets the source point of the stamp, or the offset of a stroke. True when it can paint.
+  function aimClone(output, world, event) {
+    const point = toTexture(output.quad, world);
+    if (event.altKey || ui.cloneSetting || !ui.cloneSource) {
+      ui.cloneSource = { outputId: output.id, ...point };
+      ui.cloneOffset = null;
+      ui.cloneSetting = false;
+      app.refresh();
+      return false;
+    }
+    if (ui.cloneSource.outputId !== output.id) {
+      app.notify(t('cloneOtherLayer'));
+      return false;
+    }
+    // The offset stays between strokes, like an aligned clone stamp.
+    ui.cloneOffset ??= { du: ui.cloneSource.u - point.u, dv: ui.cloneSource.v - point.v };
+    return true;
+  }
+
   function press(world, screen, event) {
     app.pane = 'atlas';
     if (ui.picking) return { up: () => app.pickColor(pick(world)) };
@@ -503,6 +564,7 @@ export function createAtlasView(canvas, app) {
       ui.outputIds = new Set([target.output.id]);
       ui.selectionId = target.selection?.id ?? null;
       app.refresh();
+      if (ui.clone && !aimClone(target.output, world, event)) return {};
       return strokeDrag(target.output.id, world);
     }
     const items = selected();
@@ -514,6 +576,12 @@ export function createAtlasView(canvas, app) {
         const distort = ui.distort || event.ctrlKey || event.metaKey;
         if (distort && items.length === 1) return distortDrag(corner);
         return resizeDrag(frame, corner);
+      }
+      if ((ui.distort || event.ctrlKey || event.metaKey) && items.length === 1) {
+        const side = midpoints(frame).findIndex(
+          (p) => dist(view.toScreen(p), screen) <= hitRadius(),
+        );
+        if (side >= 0) return sideDrag(side, world);
       }
     }
     const guide = rulers.press(world, screen, view, addGuide);

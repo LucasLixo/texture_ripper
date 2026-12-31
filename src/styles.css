@@ -711,8 +711,13 @@ svg {
     gap: 3px;
     padding-inline: 4px;
   }
+  nav {
+    gap: 2px;
+    padding-inline: 2px;
+  }
   nav button {
-    min-width: 38px;
+    min-width: 34px;
+    padding-inline: 4px;
   }
   nav .spacer {
     min-width: 0;

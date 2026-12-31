@@ -6,6 +6,10 @@ import {
   addBlankLayer,
   addFilter,
   addRegion,
+  adoptDocument,
+  replaceImage,
+  syncOutputs,
+  scaleSelection,
   addImage,
   allOutputs,
   createDocument,
@@ -22,6 +26,7 @@ import { reorder } from './core/layers.js';
 import { pack } from './core/pack.js';
 import { angleOf, flipX, flipY, rectify, scale, sizeOf } from './core/quad.js';
 import { createStore } from './core/store.js';
+import { readProject, writeProject } from './io/project.js';
 import { UV_FORMATS, fitRegion, readRegions } from './core/uv.js';
 import { FORMATS, encode } from './io/encode.js';
 import { createCanvas, decodeFile } from './io/decode.js';
@@ -73,7 +78,7 @@ const prefs = {
   },
 };
 
-const store = createStore(createDocument());
+const store = createStore(createDocument(), syncOutputs);
 const ui = {
   imageId: null,
   selectionId: null,
@@ -84,6 +89,11 @@ const ui = {
   distort: false,
   erase: false,
   paint: false,
+  // Clone stamp: the source point on a layer and the offset used by its strokes.
+  clone: false,
+  cloneSource: null,
+  cloneOffset: null,
+  cloneSetting: false,
   color: prefs.get('color', '#ff0000'),
   // Set while the eyedropper waits for a click: receives the picked color.
   picking: null,
@@ -94,6 +104,8 @@ const ui = {
   panel: null,
   regionId: null,
   rulers: false,
+  // Guides follow the pointer slowly, for exact positions.
+  precise: false,
   // Pivot of rotations: relative position { x, y } or { free: point }.
   anchor: { x: 0.5, y: 0.5 },
   placingAnchor: false,
@@ -211,7 +223,11 @@ app.refresh = () => {
   $('quality-field').hidden = !FORMATS[ui.format].lossy;
   show('quality', ui.quality);
   $('erase').classList.toggle('active', ui.erase);
-  $('brush-field').hidden = !ui.erase && !ui.paint;
+  $('brush-field').hidden = !ui.erase && !ui.paint && !ui.clone;
+  $('clone').classList.toggle('active', ui.clone);
+  $('clone-source').hidden = !ui.clone;
+  $('clone-source').classList.toggle('active', ui.cloneSetting);
+  $('replace').disabled = !doc.images.length;
   $('paint').classList.toggle('active', ui.paint);
   $('paint-color').hidden = !ui.paint;
   $('paint-color').style.background = ui.color;
@@ -223,6 +239,8 @@ app.refresh = () => {
   $('transparent').checked = doc.atlas.transparent;
   $('draw').classList.toggle('active', ui.drawing);
   $('rulers').classList.toggle('active', ui.rulers);
+  $('ruler-precision').hidden = !ui.rulers;
+  $('ruler-precision').classList.toggle('active', ui.precise);
   $('anchor').classList.toggle('active', ui.placingAnchor);
   for (const point of document.querySelectorAll('[data-anchor]')) {
     point.classList.toggle('active', point.dataset.anchor === `${ui.anchor.x},${ui.anchor.y}`);
@@ -407,15 +425,88 @@ app.saveOutput = async (item) => {
   download(blob, `texture-${output.id}.${FORMATS[ui.format].extension}`);
 };
 
+// The image to replace: the one of the selected selection, the only one, or picked by name.
+let replacing = null;
+function chooseReplacement() {
+  const { images } = store.doc;
+  const pick = (id) => {
+    replacing = id;
+    $('replace-file').click();
+  };
+  const selected = currentSelection();
+  if (selected) return pick(selected.imageId);
+  if (images.length === 1) return pick(images[0].id);
+  const labels = Object.fromEntries(
+    images.map((image, index) => [image.id, `${index + 1}. ${image.name}`]),
+  );
+  showChoices('replace', labels, String(ui.imageId), (id) => pick(Number(id)));
+}
+
+async function replaceWith(file) {
+  const original = new Blob([await file.arrayBuffer()], { type: file.type });
+  const canvas = await decodeFile(file);
+  if (!store.doc.images.some((image) => image.id === replacing)) return;
+  ui.draft = null;
+  store.change((doc) => {
+    const image = replaceImage(doc, replacing, file.name, canvas.width, canvas.height);
+    app.textures.addSource(image.id, canvas, original);
+    ui.imageId = image.id;
+  });
+  sourceView.fit();
+}
+
+const SETTINGS = ['format', 'quality', 'uvFormat', 'rulers', 'anchor', 'brush', 'color'];
+
+async function saveProject() {
+  const settings = Object.fromEntries(SETTINGS.map((key) => [key, ui[key]]));
+  const blob = await writeProject(store.doc, settings, app.textures.originalOf);
+  download(blob, 'texture_ripper_project.zip');
+}
+
+// Everything is decoded before the current project changes; opening can be undone.
+async function openProject(file) {
+  const { document: saved, settings, files } = await readProject(file);
+  const decoded = [];
+  for (const [savedId, image] of files) {
+    decoded.push({ savedId, original: image, canvas: await decodeFile(image) });
+  }
+  const { doc, idOf } = adoptDocument(saved);
+  for (const { savedId, original, canvas } of decoded) {
+    const image = doc.images.find((i) => i.id === idOf(savedId));
+    app.textures.addSource(image.id, canvas, original);
+    // A picture swapped by hand inside the archive may have another size.
+    if (canvas.width !== image.width || canvas.height !== image.height) {
+      for (const selection of doc.selections.filter((s) => s.imageId === image.id)) {
+        scaleSelection(selection, canvas.width / image.width, canvas.height / image.height);
+      }
+      Object.assign(image, { width: canvas.width, height: canvas.height });
+    }
+  }
+  for (const key of SETTINGS) if (key in settings) ui[key] = settings[key];
+  if (!(ui.format in FORMATS)) ui.format = 'png';
+  if (!(ui.uvFormat in UV_FORMATS)) ui.uvFormat = 'json';
+  Object.assign(ui, { imageId: null, selectionId: null, regionId: null, draft: null });
+  Object.assign(ui, { outputIds: new Set(), cloneSource: null, cloneOffset: null });
+  store.change((current) => Object.assign(current, doc));
+  sourceView.fit();
+  atlasView.fit();
+}
+
 // Files are decoded one by one so that a broken one does not stop the others.
 async function loadFiles(files) {
   const failed = [];
   for (const file of files) {
     try {
+      if (/\.zip$/i.test(file.name)) {
+        await openProject(file);
+        continue;
+      }
+      // A copy of the bytes: the file on disk may change while the app is open.
+      const original = new Blob([await file.arrayBuffer()], { type: file.type });
       const canvas = await decodeFile(file);
       store.change((doc) => {
         const image = addImage(doc, file.name, canvas.width, canvas.height);
-        app.textures.addSource(image.id, canvas);
+        app.textures.addSource(image.id, canvas, original);
         ui.imageId = image.id;
       });
       sourceView.fit();
@@ -473,6 +564,7 @@ function openPanel(name) {
     ui.distort = false;
     ui.erase = false;
     ui.paint = false;
+    ui.clone = false;
     ui.pan.atlas = false;
     ui.outputIds = new Set();
   }
@@ -510,7 +602,7 @@ function showTab(name) {
 }
 
 // The atlas tools exclude each other.
-const TOOLS = ['distort', 'erase', 'paint'];
+const TOOLS = ['distort', 'erase', 'paint', 'clone'];
 const toggle = (key) => () => {
   ui[key] = !ui[key];
   ui.picking = null;
@@ -595,6 +687,25 @@ const actions = {
   background: () => openPicker('background', store.doc.atlas.background, backgroundEdit),
   'paint-color': () => openPicker('paint-color', ui.color, paintEdit),
   paint: toggle('paint'),
+  clone: () => {
+    toggle('clone')();
+    if (!ui.clone) return;
+    ui.cloneSource = null;
+    app.notify(t('cloneHint'));
+    app.refresh();
+  },
+  'clone-source': () => {
+    ui.cloneSetting = !ui.cloneSetting;
+    app.refresh();
+  },
+  replace: () => chooseReplacement(),
+  project: () => {
+    const box = $('project').getBoundingClientRect();
+    app.showMenu(box.left, box.bottom + 4, [
+      ['download', t('saveProject'), () => guard(saveProject)()],
+      ['upload_file', t('openProject'), () => $('project-file').click()],
+    ]);
+  },
   'source-pan': () => {
     ui.pan.source = !ui.pan.source;
     ui.drawing = false;
@@ -614,6 +725,10 @@ const actions = {
   'add-filter': () => chooseFilter(),
   rulers: () => {
     ui.rulers = !ui.rulers;
+    app.refresh();
+  },
+  'ruler-precision': () => {
+    ui.precise = !ui.precise;
     app.refresh();
   },
   'preview-open': () => preview.open(),
@@ -802,6 +917,22 @@ $('uv-file').addEventListener(
 $('transparent').addEventListener('change', (event) => {
   store.change((doc) => (doc.atlas.transparent = event.target.checked));
 });
+$('replace-file').addEventListener(
+  'change',
+  guard(async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) await replaceWith(file);
+  }),
+);
+$('project-file').addEventListener(
+  'change',
+  guard(async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) await openProject(file);
+  }),
+);
 $('files').addEventListener('change', async (event) => {
   await loadFiles([...event.target.files]);
   event.target.value = '';
@@ -824,6 +955,7 @@ const shortcuts = {
   KeyT: 'distort',
   KeyE: 'erase',
   KeyB: 'paint',
+  KeyC: 'clone',
   KeyL: 'layers',
   KeyU: 'map',
   KeyV: 'preview-open',

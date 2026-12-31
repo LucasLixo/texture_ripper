@@ -57,19 +57,22 @@ export function createTextures(handlers) {
       }));
       return effects.settle(list, doc.shaders);
     },
-    addSource: (imageId, canvas) => sources.set(imageId, { canvas }),
+    // `original` is the loaded file, kept for saving projects.
+    addSource: (imageId, canvas, original) => sources.set(imageId, { canvas, original }),
+    originalOf: (imageId) => sources.get(imageId).original,
     sourceCanvas: (imageId) => sources.get(imageId).canvas,
 
     // With `stale`, a previous result is reused (cheap redraws while dragging).
     get(selection, { stale = false } = {}) {
       const hit = cache.get(selection.id);
-      if (hit && stale) return hit;
+      if (hit && stale && hit.imageId === selection.imageId) return hit;
       const { w, h } = textureSize(selection);
-      const key = JSON.stringify([selection.corners, selection.bends, w, h]);
+      const key = JSON.stringify([selection.imageId, selection.corners, selection.bends, w, h]);
       if (hit?.key === key) return hit;
       const source = pixelsOf(sources.get(selection.imageId));
       const pixels = extractTexture(source, selection.corners, selection.bends, w, h);
-      const entry = { key, pixels, canvas: canvasFromPixels(pixels) };
+      const { imageId } = selection;
+      const entry = { key, imageId, pixels, canvas: canvasFromPixels(pixels) };
       cache.set(selection.id, entry);
       return entry;
     },

@@ -26,6 +26,11 @@ First release of the rewrite, built as a single offline HTML file.
 - Full screen preview, rulers with guides, rotation anchors and faded display of what falls
   outside the atlas.
 - Draggable divider between input and output, and adjustable mouse mode speed.
+- Clone stamp on layers, and precision mode for dragging guides.
+- Project export and import as a ZIP with the input images, and replacement of an input image
+  that keeps its selections.
+- Side handles to distort an output, rectangles added in the visible area, and outputs that
+  keep the proportions of their selection.
 - Export of the atlas or a ZIP of textures as PNG, JPEG, WebP, TIFF or BMP.
 - Zoom indicator, camera tools, image focus and right button panning.
 - Mobile layout with tabs, pinch zoom and mouse mode with an analog stick.

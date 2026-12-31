@@ -2,7 +2,8 @@
 const LIMIT = 100;
 const MERGE_MS = 700;
 
-export function createStore(initial) {
+// `normalize(doc)` keeps derived parts of the document consistent before a change is recorded.
+export function createStore(initial, normalize = () => {}) {
   const past = [];
   const future = [];
   const listeners = new Set();
@@ -15,6 +16,7 @@ export function createStore(initial) {
   // Records `before` as an undo step, unless nothing changed since it was taken.
   // Commits with the same `key` in quick succession become a single step.
   const commit = (before, key = null) => {
+    normalize(doc);
     if (JSON.stringify(before) !== JSON.stringify(doc)) {
       const merged = key !== null && key === merge.key && Date.now() - merge.at < MERGE_MS;
       if (!merged) past.push(before);

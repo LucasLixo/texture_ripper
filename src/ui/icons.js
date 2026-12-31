@@ -8,7 +8,6 @@ import delete_icon from '@material-design-icons/svg/filled/delete.svg';
 import download from '@material-design-icons/svg/filled/download.svg';
 import fit_screen from '@material-design-icons/svg/filled/fit_screen.svg';
 import flip from '@material-design-icons/svg/filled/flip.svg';
-import folder_zip from '@material-design-icons/svg/filled/folder_zip.svg';
 import grid_view from '@material-design-icons/svg/filled/grid_view.svg';
 import image from '@material-design-icons/svg/filled/image.svg';
 import polyline from '@material-design-icons/svg/filled/polyline.svg';
@@ -63,8 +62,19 @@ import straighten from '@material-design-icons/svg/filled/straighten.svg';
 
 import align_horizontal_center from '@material-design-icons/svg/filled/align_horizontal_center.svg';
 
+import approval from '@material-design-icons/svg/filled/approval.svg';
+import find_replace from '@material-design-icons/svg/filled/find_replace.svg';
+import folder_zip from '@material-design-icons/svg/filled/folder_zip.svg';
+import my_location from '@material-design-icons/svg/filled/my_location.svg';
+import gps_fixed from '@material-design-icons/svg/filled/gps_fixed.svg';
+
 export const icons = {
   add_photo_alternate,
+  gps_fixed,
+  approval,
+  find_replace,
+  folder_zip,
+  my_location,
   align_horizontal_center,
   control_camera,
   fullscreen,
@@ -109,7 +119,6 @@ export const icons = {
   download,
   fit_screen,
   flip,
-  folder_zip,
   grid_view,
   image,
   polyline,

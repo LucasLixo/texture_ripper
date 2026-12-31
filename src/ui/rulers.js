@@ -3,6 +3,8 @@ import { t } from './i18n.js';
 
 export const RULER = 20;
 const HIT = 6;
+// Share of the pointer movement that a guide follows in precision mode.
+const PRECISE = 0.1;
 
 // Distance between labelled ticks: 1, 2 or 5 times a power of ten, at least 50 pixels apart.
 export function tickStep(scale) {
@@ -22,14 +24,23 @@ export function createRulers(app) {
         )
       : [];
 
-  function drag(id, view) {
-    const before = store.snapshot();
+  // `start` is where an existing guide was grabbed; a new one has none until it leaves its ruler.
+  function drag(id, view, before = store.snapshot(), start = null) {
     let overRuler = true;
+    let origin = start;
     return {
-      move(world, screen) {
+      move(world, screen, event) {
         const guide = store.doc.guides.find((g) => g.id === id);
-        guide.pos = Math.round(guide.axis === 'x' ? world.x : world.y);
+        const pointer = guide.axis === 'x' ? world.x : world.y;
         overRuler = (guide.axis === 'x' ? screen.x : screen.y) < RULER;
+        const precise = ui.precise || event?.shiftKey;
+        if (precise && !overRuler) {
+          origin ??= { pointer, pos: pointer };
+          guide.pos = Math.round(origin.pos + (pointer - origin.pointer) * PRECISE);
+        } else {
+          guide.pos = Math.round(pointer);
+          origin = overRuler ? null : { pointer, pos: guide.pos };
+        }
         view.invalidate();
       },
       // Dropping a guide back on its ruler removes it.
@@ -51,28 +62,25 @@ export function createRulers(app) {
       const before = store.snapshot();
       const axis = screen.x < RULER ? 'x' : 'y';
       const id = addGuide(store.doc, axis, Math.round(axis === 'x' ? world.x : world.y)).id;
-      const move = drag(id, view);
-      return {
-        ...move,
-        up: () => (move.up(), store.commit(before)),
-        cancel: () => store.restore(before),
-      };
+      return drag(id, view, before);
     }
     const near = store.doc.guides.find((guide) => {
       const at = view.toScreen({ x: guide.pos, y: guide.pos });
       return Math.abs(guide.axis === 'x' ? at.x - screen.x : at.y - screen.y) <= HIT;
     });
     if (!near) return null;
-    const move = drag(near.id, view);
+    const pointer = near.axis === 'x' ? world.x : world.y;
+    const move = drag(near.id, view, store.snapshot(), { pointer, pos: near.pos });
+    // A click on a guide without moving it must not remove it.
+    let moved = false;
     return {
       ...move,
-      // A click on a guide without moving it must not remove it.
-      move(next, position) {
-        this.moved = true;
-        move.move(next, position);
+      move(next, position, event) {
+        moved = true;
+        move.move(next, position, event);
       },
       up() {
-        if (this.moved) move.up();
+        if (moved) move.up();
       },
     };
   }

@@ -324,17 +324,44 @@ export function createSourceView(canvas, app) {
       if (cell) view.fit({ x: cell.x, y: cell.y, w: cell.width, h: cell.height });
     },
     // Adds a rectangle in the middle of the selected (or first) image.
+    // A new rectangle covers the middle of what is on screen.
     addRectangle() {
       app.pane = 'source';
-      const image = store.doc.images.find((i) => i.id === ui.imageId) ?? store.doc.images[0];
-      if (!image) return app.notify(t('addFirst'));
-      const { width: w, height: h } = image;
+      const { images } = store.doc;
+      if (!images.length) return app.notify(t('addFirst'));
+      const { clientWidth, clientHeight } = view.canvas;
+      const from = view.toWorld({ x: 0, y: 0 });
+      const to = view.toWorld({ x: clientWidth, y: clientHeight });
+      const visibleOf = (cell) => ({
+        left: Math.max(from.x, cell.x),
+        top: Math.max(from.y, cell.y),
+        right: Math.min(to.x, cell.x + cell.width),
+        bottom: Math.min(to.y, cell.y + cell.height),
+      });
+      const area = (b) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
+      // The last used image if it is on screen, else the one that takes most of it.
+      const cells = layout().map((cell) => ({ cell, box: visibleOf(cell) }));
+      const current = cells.find(({ cell }) => cell.id === ui.imageId);
+      const half = area({ left: from.x, top: from.y, right: to.x, bottom: to.y }) / 2;
+      const largest = cells.reduce((best, c) => (area(c.box) > area(best.box) ? c : best));
+      const chosen =
+        current && area(current.box) >= Math.min(half, area(largest.box)) ? current : largest;
+      const image = images.find((i) => i.id === chosen.cell.id);
+      let { left, top, right, bottom } = chosen.box;
+      // Nothing of any image on screen: fall back to the whole picture.
+      if (!area(chosen.box)) {
+        const { x, y, width, height } = chosen.cell;
+        [left, top, right, bottom] = [x, y, x + width, y + height];
+      }
+      const a = toImage(chosen.cell, { x: left, y: top });
+      const b = toImage(chosen.cell, { x: right, y: bottom });
+      const [w, h] = [b.x - a.x, b.y - a.y];
       store.change((doc) => {
         const corners = [
-          { x: w * 0.25, y: h * 0.25 },
-          { x: w * 0.75, y: h * 0.25 },
-          { x: w * 0.75, y: h * 0.75 },
-          { x: w * 0.25, y: h * 0.75 },
+          { x: a.x + w * 0.25, y: a.y + h * 0.25 },
+          { x: a.x + w * 0.75, y: a.y + h * 0.25 },
+          { x: a.x + w * 0.75, y: a.y + h * 0.75 },
+          { x: a.x + w * 0.25, y: a.y + h * 0.75 },
         ];
         ui.selectionId = addSelection(doc, image.id, corners).id;
         ui.imageId = image.id;

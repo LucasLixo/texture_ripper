@@ -3,6 +3,8 @@ import { bounds, clamp, naturalSize } from './geometry.js';
 import { findSpot } from './pack.js';
 import { fitRegion } from './uv.js';
 import { rectQuad } from './quad.js';
+import { isParallelogram } from './quad.js';
+import { add, mul, sub } from './geometry.js';
 
 export const MAX_OUTPUTS = 256;
 export const MAX_TEXTURE = 4096;
@@ -141,6 +143,7 @@ export function addSelection(doc, imageId, corners, straight = false) {
     size: null,
     outputs: [],
   };
+  selection.fitted = textureSize(selection);
   doc.selections.push(selection);
   setOutputCount(doc, selection, 1);
   return selection;
@@ -161,6 +164,7 @@ export function setAtlasSize(doc, key, value) {
     if (!layer.strokes) continue;
     layer.strokes = layer.strokes.map((stroke) => ({
       ...stroke,
+      ...(stroke.clone && { clone: { du: stroke.clone.du * kx, dv: stroke.clone.dv * ky } }),
       ru: stroke.ru * kx,
       rv: stroke.rv * ky,
       points: stroke.points.map((p) => ({ u: p.u * kx, v: p.v * ky })),
@@ -206,6 +210,82 @@ export function addGuide(doc, axis, pos) {
   const guide = { id: newId(), axis, pos };
   doc.guides.push(guide);
   return guide;
+}
+
+// Swaps the picture of an image, keeping its selections. The image gets a new id, so that
+// undo brings the old picture back. Selections scale with the picture size.
+export function replaceImage(doc, imageId, name, width, height) {
+  const index = doc.images.findIndex((image) => image.id === imageId);
+  const old = doc.images[index];
+  const image = { id: newId(), name, width, height };
+  doc.images[index] = image;
+  for (const selection of doc.selections) {
+    if (selection.imageId !== imageId) continue;
+    selection.imageId = image.id;
+    scaleSelection(selection, width / old.width, height / old.height);
+  }
+  return image;
+}
+
+export function scaleSelection(selection, kx, ky) {
+  const scaled = (p) => ({ x: p.x * kx, y: p.y * ky });
+  selection.corners = selection.corners.map(scaled);
+  selection.bends = selection.bends.map(scaled);
+  selection.fitted = textureSize(selection);
+}
+
+// Takes in a saved document: missing parts get defaults and every id is moved above the ones
+// of this session, so that caches and undo history never mix two projects.
+export function adoptDocument(saved) {
+  const empty = createDocument();
+  const doc = { ...empty, ...saved, atlas: { ...empty.atlas, ...saved.atlas } };
+  const base = lastId;
+  let top = 0;
+  const moved = (id) => {
+    top = Math.max(top, Math.ceil(id));
+    return id + base;
+  };
+  for (const list of [doc.images, doc.shaders, doc.regions, doc.guides, doc.selections]) {
+    for (const item of list) item.id = moved(item.id);
+  }
+  for (const selection of doc.selections) selection.imageId = moved(selection.imageId);
+  for (const { output } of allOutputs(doc)) {
+    output.id = moved(output.id);
+    output.z = moved(output.z);
+    for (const filter of output.filters ?? []) {
+      filter.id = moved(filter.id);
+      if (filter.shader !== undefined) filter.shader = moved(filter.shader);
+    }
+  }
+  lastId = base + top;
+  return { doc, idOf: (savedId) => savedId + base };
+}
+
+// An output that shows its selection with the right proportions keeps doing so when the
+// selection changes shape, at the same scale and place. Stretched or distorted ones are kept.
+function followShape(quad, old, size) {
+  const [origin, across, , down] = quad;
+  const ex = sub(across, origin);
+  const ey = sub(down, origin);
+  const width = Math.hypot(ex.x, ex.y);
+  const height = Math.hypot(ey.x, ey.y);
+  const scale = width / old.w;
+  const square = Math.abs(ex.x * ey.x + ex.y * ey.y) <= 0.01 * width * height;
+  if (!square || !isParallelogram(quad)) return quad;
+  if (Math.abs(height - scale * old.h) > Math.max(1, height * 0.01)) return quad;
+  const x = mul(ex, (size.w * scale) / width);
+  const y = mul(ey, (size.h * scale) / height);
+  return [origin, add(origin, x), add(add(origin, x), y), add(origin, y)];
+}
+
+export function syncOutputs(doc) {
+  for (const selection of doc.selections) {
+    const size = textureSize(selection);
+    const old = selection.fitted;
+    selection.fitted = size;
+    if (!old || (old.w === size.w && old.h === size.h)) continue;
+    for (const output of selection.outputs) output.quad = followShape(output.quad, old, size);
+  }
 }
 
 export function removeImage(doc, imageId) {
