@@ -236,10 +236,16 @@ ticked regions are exported as a single file.
 
 ## Formats
 
-| Direction | Formats                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------- |
-| Input     | PNG, JPEG, WebP, GIF, BMP, ICO, AVIF (browser support), SVG, TIFF (first page), HEIC / HEIF |
-| Output    | PNG, JPEG, WebP, TIFF, BMP                                                                  |
+DNG files with a 16 bit Bayer mosaic are developed from the raw data into 8 bit sRGB, with lens
+shading correction, white balance, automatic exposure and color noise reduction. Lens
+distortion is not corrected. Other kinds of DNG open through their embedded JPEG preview.
+Projects always keep the imported files byte for byte, without converting them; only pictures
+pasted from the clipboard arrive already converted to PNG by the browser.
+
+| Direction | Formats                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| Input     | PNG, JPEG, WebP, GIF, BMP, ICO, AVIF (browser support), SVG, TIFF (first page), HEIC / HEIF, DNG |
+| Output    | PNG, JPEG, WebP, TIFF, BMP                                                                       |
 
 ## Develop
 

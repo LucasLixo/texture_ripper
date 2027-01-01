@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- DNG input: the camera raw data is developed (lens shading, white balance, color and
+  exposure), and projects keep the original file.
+
 ## [1.0.0] - 2026-12-30
 
 First release of the rewrite, built as a single offline HTML file.

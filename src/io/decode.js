@@ -1,6 +1,7 @@
 // Turns an image file into an upright canvas.
 import libheif from 'libheif-js/wasm-bundle';
 import UTIF from 'utif2';
+import { developDng, findPreview, findRaw } from '../core/dng.js';
 import { sniff } from './sniff.js';
 
 const MAX_SIDE = 8192;
@@ -65,20 +66,52 @@ const ORIENT = {
   8: (w) => [0, -1, 1, 0, 0, w],
 };
 
-function decodeTiff(bytes) {
-  const [page] = UTIF.decode(bytes);
-  UTIF.decodeImage(bytes, page);
-  const rgba = new Uint8ClampedArray(UTIF.toRGBA8(page));
-  const { width, height } = page;
-  const flat = canvasFromPixels({ data: rgba, width, height });
-  const orientation = page.t274?.[0] ?? 1;
-  if (!ORIENT[orientation]) return canvasFromSource(flat, width, height);
+// A canvas with the given TIFF orientation applied, fitted to the size limit.
+function oriented(source, width, height, orientation) {
+  if (!ORIENT[orientation]) return canvasFromSource(source, width, height);
   const swap = orientation >= 5;
   const canvas = createCanvas(swap ? height : width, swap ? width : height);
   const context = canvas.getContext('2d');
   context.setTransform(...ORIENT[orientation](width, height));
-  context.drawImage(flat, 0, 0);
+  context.drawImage(source, 0, 0);
   return canvasFromSource(canvas, canvas.width, canvas.height);
+}
+
+function decodeTiff(bytes) {
+  const pages = UTIF.decode(bytes);
+  const [page] = pages;
+  // DNG files are TIFF files whose first directory is often only a thumbnail.
+  if (page.t50706) return decodeDng(bytes, pages);
+  UTIF.decodeImage(bytes, page);
+  const rgba = new Uint8ClampedArray(UTIF.toRGBA8(page));
+  const { width, height } = page;
+  const flat = canvasFromPixels({ data: rgba, width, height });
+  return oriented(flat, width, height, page.t274?.[0] ?? 1);
+}
+
+// The camera raw data, developed here; the embedded JPEG preview for the kinds of DNG that
+// are not supported.
+async function decodeDng(bytes, pages) {
+  const orientation = pages[0].t274?.[0] ?? 1;
+  const raw = findRaw(pages);
+  if (raw) {
+    UTIF.decodeImage(bytes, raw);
+    const { buffer, byteOffset, length } = raw.data;
+    const view = new DataView(buffer, byteOffset, length);
+    // Uncompressed samples keep the byte order of the file.
+    const little = raw.t259?.[0] === 7 || raw.isLE !== false;
+    const samples = new Uint16Array(length / 2);
+    for (let i = 0; i < samples.length; i++) samples[i] = view.getUint16(i * 2, little);
+    const pixels = developDng(raw, pages[0], samples);
+    return oriented(canvasFromPixels(pixels), pixels.width, pixels.height, orientation);
+  }
+  const preview = findPreview(pages);
+  if (!preview) throw new Error('errorDecode');
+  const jpeg = bytes.subarray(preview.t273[0], preview.t273[0] + preview.t279[0]);
+  const canvas = await decodeNative(new Blob([jpeg], { type: 'image/jpeg' }));
+  // A preview with its own EXIF data has already been rotated by the browser.
+  const exif = new TextDecoder('latin1').decode(jpeg.subarray(0, 64)).includes('Exif');
+  return exif ? canvas : oriented(canvas, canvas.width, canvas.height, orientation);
 }
 
 // SVG has to go through an <img> element. Files without a size fall back to the viewBox.

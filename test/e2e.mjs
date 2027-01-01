@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, devices } from 'playwright';
 import { unzip } from '../src/io/zip.js';
+import { makeDng } from './dng_fixture.js';
 
 const fixture = async (name) => ({
   name,
@@ -1853,6 +1854,20 @@ await mkdir('dist', { recursive: true });
   assert.deepEqual([header.readUInt32BE(16), header.readUInt32BE(20)], [size.w, size.h]);
   await page.screenshot({ path: 'dist/files.png' });
   await page.click('#map');
+}
+
+// A DNG is developed from its raw data, rotated, and saved in projects byte for byte.
+{
+  const dng = Buffer.from(makeDng(48, 32, () => [850, 850, 850], 6));
+  await page.setInputFiles('#files', { name: 'shot.dng', mimeType: '', buffer: dng });
+  await page.waitForTimeout(500);
+  await page.click('#project');
+  const archive = await save('#menu button >> text="Export project (ZIP)"');
+  const entries = await unzip(new Uint8Array(archive));
+  const { document: saved } = JSON.parse(new TextDecoder().decode(entries.get('project.json')));
+  const image = saved.images.at(-1);
+  assert.deepEqual([image.name, image.width, image.height], ['shot.dng', 32, 48]);
+  assert.ok(dng.equals(Buffer.from(entries.get(image.file))));
 }
 
 await page.screenshot({ path: 'dist/screenshot.png' });
