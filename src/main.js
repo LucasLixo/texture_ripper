@@ -129,7 +129,13 @@ const ui = {
   format: 'png',
   quality: 92,
   language: prefs.get('language', 'auto'),
+  // Longest side of the pictures drawn in the input panel, 0 for their own size.
+  previewLimit: 0,
 };
+const PREVIEW_LIMITS = [0, 4096, 2048, 1024, 512];
+if (PREVIEW_LIMITS.includes(Number(prefs.get('preview')))) {
+  ui.previewLimit = Number(prefs.get('preview'));
+}
 if (prefs.get('format') in FORMATS) ui.format = prefs.get('format');
 const app = {
   store,
@@ -298,6 +304,7 @@ app.refresh = () => {
     button.title = linked ? linkedName(doc, linked) : t('linkLayer');
   }
   $('uv-format').textContent = UV_FORMATS[ui.uvFormat].label;
+  $('preview-limit').textContent = previewLabel(ui.previewLimit);
   $('image-format').textContent = FORMATS[ui.format].label;
   const ticked = doc.regions.filter((r) => ui.checked.has(r.id));
   $('file-group').disabled = !ticked.length;
@@ -384,6 +391,8 @@ function chooseFormat(anchor) {
     app.refresh();
   });
 }
+
+const previewLabel = (limit) => (limit ? `${limit} px` : t('fullSize'));
 
 function showChoices(anchor, choices, current, choose) {
   const box = $(anchor).getBoundingClientRect();
@@ -927,6 +936,14 @@ const actions = {
   language: () =>
     showChoices('language', { auto: t('auto'), ...LANGUAGES }, ui.language, chooseLanguage),
   format: () => chooseFormat('format'),
+  'preview-limit': () => {
+    const labels = Object.fromEntries(PREVIEW_LIMITS.map((n) => [n, previewLabel(n)]));
+    showChoices('preview-limit', labels, String(ui.previewLimit), (limit) => {
+      ui.previewLimit = Number(limit);
+      prefs.set('preview', limit);
+      app.refresh();
+    });
+  },
   background: () => openPicker('background', store.doc.atlas.background, backgroundEdit),
   'paint-color': () => openPicker('paint-color', ui.color, paintEdit),
   paint: toggle('paint'),

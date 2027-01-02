@@ -6,10 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-01
+
 ### Added
 
 - DNG input: the camera raw data is developed (lens shading, white balance, color and
   exposure), and projects keep the original file.
+- Input preview resolution setting: large pictures can be drawn with fewer pixels, while
+  textures and exports still use every pixel.
 
 ## [1.0.0] - 2026-12-30
 

@@ -195,6 +195,8 @@ export const messages = {
     groupFile: 'Group the selected regions into this file',
     ungroupFile: 'Remove the selected regions from their file',
     exportFiles: 'Export files (ZIP)',
+    previewLimit: 'Input preview resolution (lower is lighter; exports keep full quality)',
+    fullSize: 'Full',
   },
   pt: {
     source: 'Origem',
@@ -390,6 +392,9 @@ export const messages = {
     groupFile: 'Agrupar as regi\u00f5es marcadas neste arquivo',
     ungroupFile: 'Tirar as regi\u00f5es marcadas do arquivo',
     exportFiles: 'Exportar arquivos (ZIP)',
+    previewLimit:
+      'Resolu\u00e7\u00e3o da pr\u00e9via de entrada (menor pesa menos; a exporta\u00e7\u00e3o mant\u00e9m a qualidade)',
+    fullSize: 'Completa',
   },
   es: {
     source: 'Origen',
@@ -585,6 +590,9 @@ export const messages = {
     groupFile: 'Agrupar las regiones marcadas en este archivo',
     ungroupFile: 'Quitar las regiones marcadas de su archivo',
     exportFiles: 'Exportar archivos (ZIP)',
+    previewLimit:
+      'Resoluci\u00f3n de la vista de entrada (menor pesa menos; la exportaci\u00f3n mantiene la calidad)',
+    fullSize: 'Completa',
   },
 };
 

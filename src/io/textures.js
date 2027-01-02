@@ -76,6 +76,29 @@ export function createTextures(handlers) {
     originalOf: (imageId) => sources.get(imageId).original,
     sourceCanvas: (imageId) => sources.get(imageId).canvas,
 
+    // What the input panel draws: the source, reduced to `limit` pixels on its longest side
+    // when that is set. Extraction and color picking always read the full picture.
+    previewCanvas(imageId, limit) {
+      const source = sources.get(imageId);
+      const { width, height } = source.canvas;
+      const fit = limit / Math.max(width, height);
+      if (!limit || fit >= 1) {
+        source.preview = null;
+        return source.canvas;
+      }
+      if (source.preview?.limit !== limit) {
+        const canvas = createCanvas(
+          Math.max(1, Math.round(width * fit)),
+          Math.max(1, Math.round(height * fit)),
+        );
+        const context = canvas.getContext('2d');
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(source.canvas, 0, 0, canvas.width, canvas.height);
+        source.preview = { limit, canvas };
+      }
+      return source.preview.canvas;
+    },
+
     // With `stale`, a previous result is reused (cheap redraws while dragging).
     get(selection, { stale = false } = {}) {
       const hit = cache.get(selection.id);

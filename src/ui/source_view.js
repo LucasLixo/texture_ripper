@@ -65,7 +65,8 @@ export function createSourceView(canvas, app) {
     app.showZoom('source', viewport.scale * (focused()?.scale ?? 1));
     viewport.useWorld();
     for (const cell of layout()) {
-      context.drawImage(textures.sourceCanvas(cell.id), cell.x, cell.y, cell.width, cell.height);
+      const picture = textures.previewCanvas(cell.id, ui.previewLimit);
+      context.drawImage(picture, cell.x, cell.y, cell.width, cell.height);
       if (cell.id === ui.imageId) {
         context.strokeStyle = '#8ab4f8';
         context.lineWidth = 2 / viewport.scale;

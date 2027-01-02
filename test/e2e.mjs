@@ -1870,6 +1870,26 @@ await mkdir('dist', { recursive: true });
   assert.ok(dng.equals(Buffer.from(entries.get(image.file))));
 }
 
+// A lower preview resolution only changes what the input panel draws.
+{
+  await page.setInputFiles('#files', {
+    name: 'wide.dng',
+    mimeType: '',
+    buffer: Buffer.from(makeDng(1200, 800, () => [850, 850, 850])),
+  });
+  await page.waitForTimeout(500);
+  await page.click('#preview-limit');
+  await page.click('#menu button >> text="512 px"');
+  assert.equal(await page.textContent('#preview-limit'), '512 px');
+  await page.click('#project');
+  const archive = await save('#menu button >> text="Export project (ZIP)"');
+  const entries = await unzip(new Uint8Array(archive));
+  const { document: saved } = JSON.parse(new TextDecoder().decode(entries.get('project.json')));
+  assert.deepEqual([saved.images.at(-1).width, saved.images.at(-1).height], [1200, 800]);
+  await page.click('#preview-limit');
+  await page.click('#menu button >> text="Full"');
+}
+
 await page.screenshot({ path: 'dist/screenshot.png' });
 assert.deepEqual(errors, []);
 assert.deepEqual(

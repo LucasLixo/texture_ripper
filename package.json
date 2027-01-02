@@ -1,6 +1,6 @@
 {
   "name": "texture-ripper",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Extract perspective-corrected textures from photos and pack them into an atlas",
   "private": true,
   "license": "MIT",

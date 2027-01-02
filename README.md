@@ -211,6 +211,13 @@ The ZIP holds, for each group, a picture cropped to the area of its regions (arr
 atlas) and a metadata file with coordinates relative to that picture. Without any group, the
 ticked regions are exported as a single file.
 
+### Large pictures
+
+The button next to **Replace image** in the input panel sets the preview resolution: full, 4096,
+2048, 1024 or 512 pixels on the longest side. A lower value makes panning and zooming lighter.
+Only what is drawn in the input panel changes: textures, the color picker and exports always
+use the full picture. The choice is remembered by the browser.
+
 ## Shortcuts
 
 | Key                  | Action                |
